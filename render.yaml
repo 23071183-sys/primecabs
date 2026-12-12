@@ -1,9 +1,9 @@
 # Render Blueprint for PrimeCabs (https://render.com/docs/blueprint-spec).
-# FREE PLAN: the API (Singapore), a Postgres database and the admin portal as a static site.
+# FREE PLAN: the API (Singapore) and the admin portal as a static site. The database is a
+# free Neon Postgres (Singapore), not a Render one: Render deletes free databases after 30 days.
 # Free limits: the API sleeps after 15 minutes idle (first request then takes ~1 minute),
-# there is no disk (driver documents are stored in the database), no pre-deploy step
-# (migrations and the seed run when the API starts), and Render deletes a free database
-# 30 days after it is created. See docs/deploy.md for upgrading. Secrets marked `sync: false` are typed into Render's
+# there is no disk (driver documents are stored in the database) and no pre-deploy step
+# (migrations and the seed run when the API starts). Secrets marked `sync: false` are typed into Render's
 # dashboard when the Blueprint is created; they are never stored in git.
 # See docs/deploy.md for the step-by-step guide.
 
@@ -27,10 +27,10 @@ services:
       # Switch to production only after MSG91 and Razorpay are configured.
       - key: NODE_ENV
         value: staging
+      # Neon Postgres (free, Singapore, project "primecabs"). Paste Neon's DIRECT
+      # connection string (connection pooling off) in Render → Environment.
       - key: DATABASE_URL
-        fromDatabase:
-          name: primecabs-db
-          property: connectionString
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: OTP_HASH_SECRET
@@ -96,13 +96,3 @@ services:
       # The API's public address, baked into the build (see CORS_ORIGINS above for why).
       - key: VITE_API_URL
         value: https://primecabs-api.onrender.com
-
-databases:
-  - name: primecabs-db
-    region: singapore
-    plan: free
-    databaseName: primecabs
-    user: primecabs
-    postgresMajorVersion: "17"
-    # Reachable only from Render services, not the public internet.
-    ipAllowList: []

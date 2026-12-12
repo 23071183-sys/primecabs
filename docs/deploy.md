@@ -1,22 +1,29 @@
 # Deploying PrimeCabs
 
-The backend and admin portal run on **Render** (Singapore). The mobile apps (Flutter) talk to the hosted API.
-Everything is described in [`render.yaml`](../render.yaml), so Render creates it all from the GitHub repo in one go.
+The backend and admin portal run on **Render** (Singapore). The database is a free **Neon** Postgres (Singapore). The mobile apps (Flutter) talk to the hosted API.
+The Render side is described in [`render.yaml`](../render.yaml), so Render creates it from the GitHub repo in one go.
 
-## What Render creates (free plan)
+## What runs where (free plans)
 
-| Name | What | Plan | Cost |
+| Name | What | Where | Cost |
 |---|---|---|---|
-| `primecabs-api` | Fastify API. Runs migrations and the seed each time it starts | Free, Singapore | $0 |
-| `primecabs-db` | PostgreSQL 17, private to Render. Also holds uploaded driver documents | Free, Singapore | $0 |
-| `primecabs-admin` | Admin portal (static site) | Free | $0 |
+| `primecabs-api` | Fastify API. Runs migrations and the seed each time it starts | Render, free, Singapore | $0 |
+| `primecabs` (Neon project) | PostgreSQL. Also holds uploaded driver documents | Neon, free, AWS Singapore | $0 |
+| `primecabs-admin` | Admin portal (static site) | Render, free | $0 |
 
 Every push to `main` deploys automatically.
 
+> **Why Neon:** the first deploy used Render's free database, which Render expires 30 days after creation. When it expired (Dec 2026) the API could no longer start (`P1001: Can't reach database server`). Neon's free databases don't expire.
+
 **Free-plan limits to know:**
 - **The API sleeps after 15 minutes without requests.** The next request wakes it, which takes about a minute (longer right after a deploy, because migrations and the seed run first). Seat holds still expire correctly: they are checked on every request.
-- **Render deletes a free database 30 days after it is created** (you get an email first). Before then, either upgrade it in Render (Basic, about $6/month, keeps the data), or move to a free Supabase or Neon database: create one, put its connection string in the API's `DATABASE_URL`, and redeploy.
-- **No disk**, so driver documents are stored in the database (`STORAGE_PROVIDER=database`). The free database has 1 GB, enough for a few hundred drivers' documents.
+- **Neon's free database sleeps when idle** and wakes on the first query (a second or so). It has 1 GB of storage.
+- **No disk**, so driver documents are stored in the database (`STORAGE_PROVIDER=database`). 1 GB is enough for a few hundred drivers' documents.
+
+### Database connection (`DATABASE_URL`)
+
+In Neon: project **primecabs** → **Connect** → turn **Connection pooling off** (Prisma migrations need the direct connection) → copy the connection string. It ends in `?sslmode=require`.
+In Render: **primecabs-api → Environment** → set `DATABASE_URL` to that string → **Save, rebuild and deploy**. It's a secret, so it lives only in Render, never in git.
 
 > **This is a test (staging) server.** `NODE_ENV=staging` uses the fake SMS sender (sign-in codes are shown in the app) and the fake payment gateway. Anyone with the URL can sign in as any phone number, so **use only demo data**. Switch to `production` once MSG91 and Razorpay are set up (below).
 
@@ -25,6 +32,7 @@ Every push to `main` deploys automatically.
 1. Sign in at https://dashboard.render.com with GitHub (account **23071183-sys**). No payment method is needed for the free plan.
 2. Click **New → Blueprint**, pick the **primecabs** repository, branch `main`. Render reads `render.yaml`.
 3. Render asks for the values marked `sync: false`:
+   - **DATABASE_URL**: Neon's direct connection string (see "Database connection" above).
    - **ADMIN_EMAIL**: the first super admin's email.
    - **ADMIN_PASSWORD**: a strong password (12+ characters). Keep it in a password manager.
    - Leave the Razorpay and MSG91 fields **empty** for now.
@@ -66,10 +74,10 @@ Then `npm run driver:start` and scan the QR code with Expo Go. Testers' phones n
 ## Operations
 
 - **Logs**: Render dashboard → service → Logs.
-- **Database backups**: only on paid database plans (Dashboard → primecabs-db → Recovery). On the free plan there are none.
+- **Database backups**: Neon keeps a short restore window on the free plan (Neon console → primecabs → Backup & Restore).
 - **Rollback**: Dashboard → primecabs-api → Events → pick an earlier deploy → Rollback.
 - **Secrets**: change them in Render → Environment. Changing `DATA_ENCRYPTION_KEY` makes stored bank account numbers unreadable, so don't rotate it without a migration.
 
 ## Moving off the free plan
 
-When PrimeCabs needs to stay awake and keep its data: in `render.yaml` set the API to `plan: starter` (about $7/month) and the database to `plan: basic-256mb` (about $6/month), or upgrade both in Render's dashboard. Documents can stay in the database, or switch to a disk (`STORAGE_PROVIDER=local`, `STORAGE_DIR=/var/data/storage` and a `disk:` block) once the API is on a paid plan.
+When PrimeCabs needs to stay awake and keep its data: in `render.yaml` set the API to `plan: starter` (about $7/month), and move the Neon project to a paid plan if it outgrows 1 GB or needs longer backups. Documents can stay in the database, or switch to a disk (`STORAGE_PROVIDER=local`, `STORAGE_DIR=/var/data/storage` and a `disk:` block) once the API is on a paid plan.
