@@ -1,0 +1,71 @@
+# Builds the Customer and Driver Android APKs on GitHub's servers (no Mac or Android SDK needed).
+# Download them from the repo's Actions tab → latest "Android APKs" run → Artifacts.
+# Both point at the hosted API. Run it by hand with "Run workflow", or it runs on pushes
+# to main that touch the Flutter apps or their shared packages.
+name: Android APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/customer_flutter/**"
+      - "apps/driver_flutter/**"
+      - "packages/primecabs_core/**"
+      - "packages/primecabs_ui/**"
+      - ".github/workflows/android-apks.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  API_URL: https://primecabs-api.onrender.com
+
+jobs:
+  build:
+    name: ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: customer_flutter
+            apk_name: PrimeCabs-Customer
+          - app: driver_flutter
+            apk_name: PrimeCabs-Driver
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release --dart-define=API_URL=${{ env.API_URL }}
+
+      - name: Rename APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk "${{ matrix.apk_name }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.apk_name }}
+          path: apps/${{ matrix.app }}/${{ matrix.apk_name }}.apk
+          retention-days: 30
+          if-no-files-found: error

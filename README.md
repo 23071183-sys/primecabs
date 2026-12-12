@@ -89,7 +89,9 @@ cd apps/customer_flutter && flutter run -d "iPhone 18 Pro"
 cd apps/driver_flutter && flutter run -d "iPhone 18 Pro"
 ```
 
-Or in Chrome with `flutter run -d chrome`. Both apps share `packages/primecabs_core` (API client, models, formatting) and `packages/primecabs_ui` (theme and widgets). Tests: `flutter test` in each app, and `dart test` in `packages/primecabs_core`. See each app's README for using the hosted API.
+Or in Chrome with `flutter run -d chrome`.
+
+**Android APKs without a Mac:** GitHub builds both APKs (pointed at the hosted API) on every push to `main` that touches the Flutter apps, or on demand from **Actions → Android APKs → Run workflow**. Download them from that run's **Artifacts**. Each build is signed with a fresh debug key, so uninstall the previous version before installing a new one. Both apps share `packages/primecabs_core` (API client, models, formatting) and `packages/primecabs_ui` (theme and widgets). Tests: `flutter test` in each app, and `dart test` in `packages/primecabs_core`. See each app's README for using the hosted API.
 
 ## Development accounts
 
