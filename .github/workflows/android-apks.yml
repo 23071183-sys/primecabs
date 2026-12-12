@@ -1,5 +1,5 @@
-# Builds the Customer and Driver Android APKs on GitHub's servers (no Mac or Android SDK needed).
-# Download them from the repo's Actions tab → latest "Android APKs" run → Artifacts.
+﻿# Builds the Customer and Driver Android APKs on GitHub's servers (no Mac or Android SDK needed).
+# Download them from the repo's Actions tab â†’ latest "Android APKs" run â†’ Artifacts.
 # Both point at the hosted API. Run it by hand with "Run workflow", or it runs on pushes
 # to main that touch the Flutter apps or their shared packages.
 name: Android APKs
@@ -42,9 +42,9 @@ jobs:
       run:
         working-directory: apps/${{ matrix.app }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -58,7 +58,19 @@ jobs:
         run: flutter pub get
 
       - name: Build APK
-        run: flutter build apk --release --dart-define=API_URL=${{ env.API_URL }}
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build apk --release --dart-define=API_URL=${{ env.API_URL }} 2>&1 | tee build.log
+
+      # Put the build's error lines in the run's annotations, which can be read without signing in.
+      - name: Report build errors
+        if: failure()
+        shell: bash
+        run: |
+          msg=$(grep -E -i -A6 "what went wrong|error:|exception|failure:" build.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          [ -z "$msg" ] && msg=$(tail -40 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=flutter build apk failed::${msg}"
 
       - name: Rename APK
         run: cp build/app/outputs/flutter-apk/app-release.apk "${{ matrix.apk_name }}.apk"
