@@ -1,5 +1,5 @@
-﻿# Builds the Customer and Driver Android APKs on GitHub's servers (no Mac or Android SDK needed).
-# Download them from the repo's Actions tab â†’ latest "Android APKs" run â†’ Artifacts.
+# Builds the Customer and Driver Android APKs on GitHub's servers (no Mac or Android SDK needed).
+# Download them from the repo's Actions tab > latest "Android APKs" run > Artifacts.
 # Both point at the hosted API. Run it by hand with "Run workflow", or it runs on pushes
 # to main that touch the Flutter apps or their shared packages.
 name: Android APKs
