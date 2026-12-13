@@ -2,11 +2,14 @@
 # Download them from the repo's Actions tab > latest "Android APKs" run > Artifacts.
 # Both point at the hosted API. Run it by hand with "Run workflow", or it runs on pushes
 # to main that touch the Flutter apps or their shared packages.
+# Pushing a version tag (git tag v1.0.1 && git push origin v1.0.1) also publishes both APKs
+# as a GitHub Release, with download links anyone can open without a GitHub account.
 name: Android APKs
 
 on:
   workflow_dispatch:
   push:
+    tags: ["v*"]
     branches: [main]
     paths:
       - "apps/customer_flutter/**"
@@ -81,3 +84,30 @@ jobs:
           path: apps/${{ matrix.app }}/${{ matrix.apk_name }}.apk
           retention-days: 30
           if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" PrimeCabs-Customer.apk PrimeCabs-Driver.apk \
+            --repo "${{ github.repository }}" \
+            --title "PrimeCabs $TAG" \
+            --notes "Android apps for PrimeCabs. Both use the hosted API.
+
+          - **PrimeCabs-Customer.apk**: for passengers. Book shared seats, Car Drop and Rental.
+          - **PrimeCabs-Driver.apk**: for drivers. Publish rides and accept car requests.
+
+          To install: download the APK on the phone, tap it, allow installs from this source when Android asks, then tap Install. Play Protect may warn about an unknown developer, because the app is not on the Play Store: tap Install anyway."
