@@ -398,8 +398,12 @@ class _PriceCard extends StatelessWidget {
 
 /// Price breakdown for a request: how it's worked out, what's paid now and what's paid to the driver.
 class RequestPriceCard extends StatelessWidget {
-  const RequestPriceCard({super.key, required this.price, required this.type, this.days, this.title, this.advanceLabel = 'Pay now'});
+  const RequestPriceCard({super.key, required this.price, required this.type, this.days, this.title, this.advanceLabel = 'Pay now', this.happened = true});
   final RequestPrice price;
+
+  /// False once the request is cancelled or expired: nothing is paid to the driver then,
+  /// so the balance and extra-km lines are left out.
+  final bool happened;
   final TripRequestType type;
   final int? days;
   final String? title;
@@ -425,8 +429,8 @@ class RequestPriceCard extends StatelessWidget {
         if (p.gstIncluded) Txt.caption('Includes ${inr(p.gstAmount)} GST', align: TextAlign.right),
         const SizedBox(height: 8),
         InfoRow(advanceLabel, inr(p.advanceAmount), strong: true, valueColor: Brand.tealDark),
-        if (p.balanceAmount > 0) InfoRow('Pay the driver on the trip', inr(p.balanceAmount)),
-        if (p.extraKmRate != null) ...[
+        if (happened && p.balanceAmount > 0) InfoRow('Pay the driver on the trip', inr(p.balanceAmount)),
+        if (happened && p.extraKmRate != null) ...[
           const SizedBox(height: 4),
           Txt.caption('Includes ${p.billableKm} km. Extra km are paid to the driver at ${inr(p.extraKmRate)}/km, from the odometer.'),
         ],

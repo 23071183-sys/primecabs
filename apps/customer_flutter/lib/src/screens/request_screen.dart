@@ -37,11 +37,14 @@ class _RequestScreenState extends ConsumerState<RequestScreen> {
   @override
   void initState() {
     super.initState();
-    // Countdowns every second; reload every 15 s while waiting for a driver.
+    // Countdowns every second. Reload every 15 s while the driver can change things:
+    // waiting for one, then until the trip ends (the driver enters the pickup and drop codes,
+    // which switch the code shown here and finally mark the trip completed).
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       _seconds++;
-      final r = ref.read(requestProvider(widget.requestId)).value;
-      if (r?.status == TripRequestStatus.open && _seconds % 15 == 0) ref.invalidate(requestProvider(widget.requestId));
+      final s = ref.read(requestProvider(widget.requestId)).value?.status;
+      final live = s == TripRequestStatus.open || s == TripRequestStatus.accepted || s == TripRequestStatus.started;
+      if (live && _seconds % 15 == 0) ref.invalidate(requestProvider(widget.requestId));
       if (mounted) setState(() {});
     });
   }
@@ -187,7 +190,9 @@ class _RequestScreenState extends ConsumerState<RequestScreen> {
               _StatusPanel(r: r, now: now),
               _TripCard(r: r),
               if (r.driver != null && (r.status == TripRequestStatus.accepted || r.status == TripRequestStatus.started)) _DriverCard(driver: r.driver!),
-              RequestPriceCard(price: r.price, type: r.type, days: r.days, title: 'Price', advanceLabel: switch (r.status) {
+              RequestPriceCard(price: r.price, type: r.type, days: r.days, title: 'Price',
+                  happened: r.status != TripRequestStatus.cancelled && r.status != TripRequestStatus.expired,
+                  advanceLabel: switch (r.status) {
                   TripRequestStatus.awaitingPayment => 'Pay now',
                   TripRequestStatus.cancelled || TripRequestStatus.expired => 'Advance',
                   _ => 'Paid online',
