@@ -219,8 +219,9 @@ export async function confirmPayment(args: {
   source: "app" | "webhook";
   raw?: unknown;
 }): Promise<{ bookingId: string; outcome: ConfirmOutcome }> {
-  const payment = await prisma.payment.findUnique({ where: { providerOrderId: args.providerOrderId } });
-  if (!payment) throw notFound("Payment order");
+  const found = await prisma.payment.findUnique({ where: { providerOrderId: args.providerOrderId } });
+  if (!found?.bookingId) throw notFound("Payment order");
+  const payment = { ...found, bookingId: found.bookingId };
 
   let refundToProcess: string | null = null;
   const outcome = await prisma.$transaction(async (tx) => {

@@ -19,6 +19,7 @@ import {
   adminSetDriverStatus,
 } from "../services/drivers.js";
 import { retryRefund } from "../services/refunds.js";
+import { adminGetRequest, adminListRequests, adminRequestQuery, cancelTripRequest } from "../services/tripRequests.js";
 import { approveRide, cancelRide, rejectRide } from "../services/rides.js";
 import { getSettings, updateSetting } from "../services/settings.js";
 
@@ -299,6 +300,28 @@ export async function adminRoutes(r: FastifyInstance) {
     return cancelBooking(b.id, { type: "ADMIN", id: a.id }, { reason: body.reason, refundMode: body.refund, ip: req.ip });
   });
 
+  // ---- Phase 2 trip requests (same permissions as bookings)
+
+  r.get("/requests", async (req) => {
+    const a = await requireAdmin(req, "bookings.read");
+    return adminListRequests(parse(adminRequestQuery, req.query), a.cityIds);
+  });
+
+  r.get("/requests/:id", async (req) => {
+    const a = await requireAdmin(req, "bookings.read");
+    const request = await adminGetRequest(id(req), a.cityIds);
+    const timeline = await prisma.auditLog.findMany({ where: { entity: "trip_request", entityId: request.id }, orderBy: { createdAt: "asc" } });
+    return { ...request, timeline };
+  });
+
+  r.post("/requests/:id/cancel", async (req) => {
+    const a = await requireAdmin(req, "bookings.cancel");
+    const body = parse(reasonBody.extend({ refund: z.enum(["POLICY", "FULL"]).default("POLICY") }), req.body);
+    if (body.refund === "FULL" && !can(a.role, "bookings.fullRefund")) throw forbidden("Your role can only refund by the cancellation policy");
+    const request = await adminGetRequest(id(req), a.cityIds);
+    return cancelTripRequest(request.id, { type: "ADMIN", id: a.id }, { reason: body.reason, refundMode: body.refund, ip: req.ip });
+  });
+
   r.get("/payments", async (req) => {
     await requireAdmin(req, "payments.read");
     const q = parse(paging.extend({ status: z.enum(["CREATED", "PAID", "FAILED"]).optional() }), req.query);
@@ -307,7 +330,7 @@ export async function adminRoutes(r: FastifyInstance) {
       prisma.payment.count({ where }),
       prisma.payment.findMany({
         where,
-        include: { booking: { select: { code: true, status: true } } },
+        include: { booking: { select: { code: true, status: true } }, tripRequest: { select: { code: true, status: true } } },
         omit: { raw: true },
         orderBy: { createdAt: "desc" },
         skip: (q.page - 1) * q.limit,
@@ -323,7 +346,7 @@ export async function adminRoutes(r: FastifyInstance) {
     const where: Prisma.RefundWhereInput = q.status ? { status: q.status } : {};
     const [total, items] = await Promise.all([
       prisma.refund.count({ where }),
-      prisma.refund.findMany({ where, include: { booking: { select: { code: true } } }, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.limit, take: q.limit }),
+      prisma.refund.findMany({ where, include: { booking: { select: { code: true } }, tripRequest: { select: { code: true } } }, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.limit, take: q.limit }),
     ]);
     return { total, page: q.page, items };
   });

@@ -53,6 +53,14 @@ export async function publicRoutes(r: FastifyInstance) {
         .sort((a, b) => b.minHoursBefore - a.minHoursBefore)
         .map((t, i) => ({ ...t, label: tierLabel(s.refundTiers, i) })),
       support: s.support,
+      requests: {
+        advancePercent: s.requests.advancePercent,
+        acceptWindowMinutes: s.requests.acceptWindowMinutes,
+        minLeadMinutes: s.requests.minLeadMinutes,
+        maxRentalDays: s.requests.maxRentalDays,
+        // Car types customers can request, with what they cost.
+        rates: s.requestRates,
+      },
     };
   });
 }

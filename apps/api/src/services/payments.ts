@@ -3,6 +3,7 @@ import { fakeCheckoutSuccess, paymentGateway } from "../adapters/payments.js";
 import { prisma } from "../db.js";
 import { badRequest, conflict, notFound } from "../errors.js";
 import { confirmPayment } from "./bookings.js";
+import { confirmRequestPayment } from "./tripRequests.js";
 
 /** Creates (or reuses) a gateway order for a HELD booking. */
 export async function createPaymentOrder(bookingId: string, customerId: string) {
@@ -42,7 +43,7 @@ export async function verifyPayment(
   input: { bookingId: string; razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string },
 ) {
   const payment = await prisma.payment.findUnique({ where: { providerOrderId: input.razorpayOrderId }, include: { booking: true } });
-  if (!payment || payment.bookingId !== input.bookingId || payment.booking.customerId !== customerId) throw notFound("Payment order");
+  if (!payment?.booking || payment.bookingId !== input.bookingId || payment.booking.customerId !== customerId) throw notFound("Payment order");
   if (!paymentGateway().verifyPaymentSignature(input.razorpayOrderId, input.razorpayPaymentId, input.razorpaySignature)) {
     throw badRequest("BAD_SIGNATURE", "Payment could not be verified");
   }
@@ -62,6 +63,11 @@ export async function handleWebhook(rawBody: string, signature: string | undefin
   if (!entity?.order_id) return { handled: false };
 
   if (event.event === "payment.captured") {
+    const p = await prisma.payment.findUnique({ where: { providerOrderId: entity.order_id }, select: { tripRequestId: true } });
+    if (p?.tripRequestId) {
+      const r = await confirmRequestPayment({ providerOrderId: entity.order_id, providerPaymentId: entity.id, source: "webhook", raw: event });
+      return { handled: true, outcome: r.outcome };
+    }
     const r = await confirmPayment({ providerOrderId: entity.order_id, providerPaymentId: entity.id, source: "webhook", raw: event });
     return { handled: true, outcome: r.outcome };
   }
@@ -79,6 +85,6 @@ export async function handleWebhook(rawBody: string, signature: string | undefin
 export async function fakeCheckout(bookingId: string, customerId: string, orderId: string) {
   if (paymentGateway().name !== "FAKE") throw notFound("Route");
   const payment = await prisma.payment.findUnique({ where: { providerOrderId: orderId }, include: { booking: true } });
-  if (!payment || payment.bookingId !== bookingId || payment.booking.customerId !== customerId) throw notFound("Payment order");
+  if (!payment?.booking || payment.bookingId !== bookingId || payment.booking.customerId !== customerId) throw notFound("Payment order");
   return fakeCheckoutSuccess(orderId);
 }

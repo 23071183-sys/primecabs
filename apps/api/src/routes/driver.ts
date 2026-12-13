@@ -20,6 +20,15 @@ import {
 } from "../services/drivers.js";
 import { cancelRide, createRide, driverEarnings, listDriverRides, rideInput, rideUpdate, updateRide } from "../services/rides.js";
 import { boardPassenger, completeRide, dropPassenger, getDriverRide, markNoShow } from "../services/trips.js";
+import {
+  acceptTripRequest,
+  cancelTripRequest,
+  completeTripRequest,
+  getDriverRequest,
+  listDriverRequests,
+  listOpenRequestsForDriver,
+  startTripRequest,
+} from "../services/tripRequests.js";
 
 const idParam = z.object({ id: uuid });
 const passengerParams = z.object({ id: uuid, pid: uuid });
@@ -111,6 +120,42 @@ export async function driverRoutes(r: FastifyInstance) {
   r.post("/rides/:id/complete", async (req) => completeRide(await requireUser(req, "driver"), parse(idParam, req.params).id));
 
   r.get("/earnings", async (req) => driverEarnings(await requireUser(req, "driver")));
+
+  // ---- Phase 2 trip requests
+
+  /** Open requests for the driver's home city and approved cars. */
+  r.get("/requests/open", async (req) => listOpenRequestsForDriver(await requireUser(req, "driver")));
+
+  /** Requests this driver accepted. */
+  r.get("/requests", async (req) => {
+    const id = await requireUser(req, "driver");
+    const { scope } = parse(z.object({ scope: z.enum(["upcoming", "past"]).default("upcoming") }), req.query);
+    return listDriverRequests(id, scope);
+  });
+
+  r.get("/requests/:id", async (req) => getDriverRequest(await requireUser(req, "driver"), parse(idParam, req.params).id));
+
+  r.post("/requests/:id/accept", async (req) => {
+    const id = await requireUser(req, "driver");
+    const { vehicleId } = parse(z.object({ vehicleId: uuid }), req.body);
+    return acceptTripRequest(id, parse(idParam, req.params).id, vehicleId);
+  });
+
+  r.post("/requests/:id/start", async (req) => {
+    const id = await requireUser(req, "driver");
+    return startTripRequest(id, parse(idParam, req.params).id, parse(otpBody, req.body).otp);
+  });
+
+  r.post("/requests/:id/complete", async (req) => {
+    const id = await requireUser(req, "driver");
+    return completeTripRequest(id, parse(idParam, req.params).id, parse(otpBody, req.body).otp);
+  });
+
+  r.post("/requests/:id/cancel", async (req) => {
+    const id = await requireUser(req, "driver");
+    const { reason } = parse(z.object({ reason: z.string().trim().min(3, "Give a reason").max(300) }), req.body);
+    return cancelTripRequest(parse(idParam, req.params).id, { type: "DRIVER", id }, { reason, ip: req.ip });
+  });
 
   /** Admin's reference seat fare for a route and one of the driver's vehicles, shown while publishing. */
   r.get("/reference-fare", async (req) => {

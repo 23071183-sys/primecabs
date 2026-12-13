@@ -19,7 +19,7 @@ Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and 
 | POST | /auth/admin/login | `{email, password}` | Locks for 15 min after 5 failures |
 
 ## Public
-`GET /cities` (with pickup points) · `GET /routes` · `GET /vehicle-types` · `GET /document-types` · `GET /config` (hold minutes, GST, refund policy, support) · `GET /health` (outside `/api/v1`)
+`GET /cities` (with pickup points) · `GET /routes` · `GET /vehicle-types` · `GET /document-types` · `GET /config` (hold minutes, GST, refund policy, support, and `requests`: advance %, accept window, lead time, max rental days, per-car-type `rates`) · `GET /health` (outside `/api/v1`)
 
 ## Customer (customer token)
 | Method | Path | Notes |
@@ -37,6 +37,21 @@ Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and 
 | GET | /bookings/:id/cancel-preview | Refund % and amount if cancelled now |
 | POST | /bookings/:id/cancel | `{reason?}` |
 
+### Trip requests (Phase 2: Car Drop, Rental, shared seats)
+A request has a fixed price; the customer pays an advance (`requests.advancePercent`, default 20%; shared seats pay everything) and the first driver in a matching city to accept gets it. Car Drop and shared-seat requests go to drivers in the start **and** destination cities; Rental goes to the start city only. Status: `AWAITING_PAYMENT` (15 min to pay) → `OPEN` (drivers can accept until `expiresAt`) → `ACCEPTED` → `STARTED` → `COMPLETED`, or `CANCELLED` / `EXPIRED`. An `OPEN` request no driver accepts in time expires and the advance is refunded in full.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | /requests/quote | Body as below; returns the price without saving |
+| POST | /requests | `FULL_CAR {fromCityId, toCityId, vehicleTypeId, departureAt, travellers, pickupAddress, dropAddress?, notes?}` · `RENTAL {fromCityId, destination, toCityId?, vehicleTypeId, departureAt, days, travellers, pickupAddress, notes?}` · `SHARED_SEATS {fromCityId, toCityId, departureAt, seats, pickupAddress, dropAddress?, notes?}`, each with `type`. Pickup at least `minLeadMinutes` + 15 min ahead |
+| GET | /requests?tab=active\|past | |
+| GET | /requests/:id | Price breakdown (`advanceAmount` online, `balanceAmount` to the driver), driver and car once accepted, `startCode` while accepted, `endCode` once started |
+| POST | /requests/:id/pay | Gateway order for the advance |
+| POST | /requests/:id/verify-payment | `{razorpayOrderId, razorpayPaymentId, razorpaySignature}` |
+| POST | /requests/:id/fake-checkout | Development only: `{orderId}` |
+| GET | /requests/:id/cancel-preview | |
+| POST | /requests/:id/cancel | `{reason?}`. Before a driver accepts: 100% back. After: refund tiers on the advance |
+
 ## Driver (driver token)
 | Method | Path | Notes |
 |---|---|---|
@@ -53,6 +68,11 @@ Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and 
 | POST | /driver/rides/:id/passengers/:pid/no-show | After departure time |
 | POST | /driver/rides/:id/complete | When nobody is waiting or on board |
 | GET | /driver/earnings | Last 7 and 30 days, upcoming |
+| GET | /driver/requests/open | Open requests for the driver's home city that one of their approved cars fits. No customer details or address until accepted; shows `collectFromCustomer` and the estimated `driverEarning` |
+| GET | /driver/requests?scope=upcoming\|past, /driver/requests/:id | Accepted requests, with customer name, phone and addresses |
+| POST | /driver/requests/:id/accept | `{vehicleId}`. First driver wins; others get 409 `REQUEST_TAKEN`. 409 `DRIVER_BUSY` if it clashes with the driver's rides or trips. A shared-seat request publishes a ride with the remaining seats |
+| POST | /driver/requests/:id/start, /complete | `{otp}`: the customer's start code (from 2 h before pickup), then end code |
+| POST | /driver/requests/:id/cancel | `{reason}`. The customer gets the whole advance back |
 | GET | /driver/reference-fare?routeId&vehicleId&seatFare? | Admin reference fare for the route and vehicle type, and a per-seat breakdown at the proposed fare (customer pays, GST, PrimeCabs fee, driver keeps), from the same pricing code as bookings |
 
 ## Admin (admin token; role checked on every call)
@@ -63,6 +83,7 @@ Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and 
 | Documents | `GET /admin/documents/:id/url` (5-min signed link, logged), `POST /admin/documents/:id/approve\|reject`, `POST /admin/vehicles/:id/approve\|reject` | location |
 | Rides | `GET /admin/rides?status`, `GET /admin/rides/:id`, `POST …/approve {seatFare?}`, `…/reject {reason}`, `…/cancel {reason}` | location |
 | Bookings | `GET /admin/bookings?q&status`, `GET /admin/bookings/:id`, `POST …/cancel {reason, refund: POLICY\|FULL}` | location, support (POLICY only), accountant (read) |
+| Requests | `GET /admin/requests?status&type&cityId&q`, `GET /admin/requests/:id` (with timeline), `POST …/cancel {reason, refund: POLICY\|FULL}` | as Bookings |
 | Money | `GET /admin/payments`, `GET /admin/refunds`, `POST /admin/refunds/:id/retry` | accountant |
 | Config | `/admin/cities`, `/admin/pickup-points`, `/admin/routes` (creates the reverse route too), `PUT /admin/route-fares`, `/admin/vehicle-types`, `/admin/document-types` | write: super admin |
 | Settings | `GET /admin/settings`, `PUT /admin/settings/:key {value}` | write: super admin |

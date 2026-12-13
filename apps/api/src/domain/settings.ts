@@ -34,6 +34,25 @@ export const settingSchemas = {
     maxPerHour: z.number().int().min(1).max(20),
   }),
   tripOtpMaxAttempts: z.number().int().min(1).max(10),
+  /** Phase 2 Car Drop and Rental prices per car type (paise). Car types not listed can't be requested. */
+  requestRates: z
+    .array(
+      z.object({
+        vehicleTypeCode: z.string().min(1),
+        perKm: z.number().int().min(100).max(100_000),
+        rentalMinKmPerDay: z.number().int().min(50).max(1000),
+        driverAllowancePerDay: z.number().int().min(0).max(1_000_000),
+      }),
+    )
+    .min(1)
+    .refine((r) => new Set(r.map((x) => x.vehicleTypeCode)).size === r.length, "Each car type can appear only once"),
+  /** Phase 2 trip request rules. */
+  requests: z.object({
+    advancePercent: z.number().int().min(1).max(100), // paid online for Car Drop and Rental
+    acceptWindowMinutes: z.number().int().min(5).max(24 * 60), // how long drivers have to accept
+    minLeadMinutes: z.number().int().min(30).max(48 * 60), // requests close this long before pickup
+    maxRentalDays: z.number().int().min(1).max(60),
+  }),
   support: z.object({
     phone: z.string(),
     email: z.string(),
@@ -58,6 +77,13 @@ export const defaultSettings: Settings = {
   boardingOpensMinutesBefore: 120,
   loginOtp: { length: 6, ttlSeconds: 300, maxAttempts: 5, resendSeconds: 30, maxPerHour: 5 },
   tripOtpMaxAttempts: 5,
+  // Placeholder rates until the client confirms them (docs/phase2_plan.md).
+  requestRates: [
+    { vehicleTypeCode: "HATCHBACK", perKm: 1_100, rentalMinKmPerDay: 250, driverAllowancePerDay: 30_000 },
+    { vehicleTypeCode: "SEDAN", perKm: 1_200, rentalMinKmPerDay: 250, driverAllowancePerDay: 30_000 },
+    { vehicleTypeCode: "SUV", perKm: 1_600, rentalMinKmPerDay: 250, driverAllowancePerDay: 40_000 },
+  ],
+  requests: { advancePercent: 20, acceptWindowMinutes: 60, minLeadMinutes: 120, maxRentalDays: 30 },
   support: { phone: "+91 00000 00000", email: "support@primecabs.example" },
 };
 

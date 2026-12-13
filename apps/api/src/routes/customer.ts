@@ -16,6 +16,18 @@ import {
 } from "../services/bookings.js";
 import { createPaymentOrder, fakeCheckout, verifyPayment } from "../services/payments.js";
 import { searchInput, searchRides } from "../services/rides.js";
+import {
+  cancelTripRequest,
+  createRequestPaymentOrder,
+  createTripRequest,
+  fakeRequestCheckout,
+  getCustomerRequest,
+  listCustomerRequests,
+  quoteRequest,
+  requestCancelPreview,
+  requestInput,
+  verifyRequestPayment,
+} from "../services/tripRequests.js";
 
 const idParam = z.object({ id: uuid });
 const page = z.object({ page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(20) });
@@ -115,6 +127,49 @@ export async function customerRoutes(r: FastifyInstance) {
       req.body,
     );
     return verifyPayment(customerId, body);
+  });
+
+  // ---- Phase 2 trip requests (Car Drop, Rental, shared seats)
+
+  r.post("/requests/quote", async (req) => {
+    await requireUser(req, "customer");
+    return quoteRequest(parse(requestInput, req.body));
+  });
+
+  r.post("/requests", async (req, reply) => {
+    const id = await requireUser(req, "customer");
+    return reply.status(201).send(await createTripRequest(id, parse(requestInput, req.body)));
+  });
+
+  r.get("/requests", async (req) => {
+    const id = await requireUser(req, "customer");
+    const q = parse(page.extend({ tab: z.enum(["active", "past"]).default("active") }), req.query);
+    return listCustomerRequests(id, q.tab, q.page, q.limit);
+  });
+
+  r.get("/requests/:id", async (req) => getCustomerRequest(parse(idParam, req.params).id, await requireUser(req, "customer")));
+
+  r.post("/requests/:id/pay", async (req) => createRequestPaymentOrder(parse(idParam, req.params).id, await requireUser(req, "customer")));
+
+  r.post("/requests/:id/verify-payment", async (req) => {
+    const customerId = await requireUser(req, "customer");
+    const body = parse(z.object({ razorpayOrderId: z.string().min(1), razorpayPaymentId: z.string().min(1), razorpaySignature: z.string().min(1) }), req.body);
+    return verifyRequestPayment(customerId, { requestId: parse(idParam, req.params).id, ...body });
+  });
+
+  /** Development only (PAYMENT_PROVIDER=fake). */
+  r.post("/requests/:id/fake-checkout", async (req) => {
+    const customerId = await requireUser(req, "customer");
+    const body = parse(z.object({ orderId: z.string().min(1) }), req.body);
+    return fakeRequestCheckout(parse(idParam, req.params).id, customerId, body.orderId);
+  });
+
+  r.get("/requests/:id/cancel-preview", async (req) => requestCancelPreview(parse(idParam, req.params).id, await requireUser(req, "customer")));
+
+  r.post("/requests/:id/cancel", async (req) => {
+    const customerId = await requireUser(req, "customer");
+    const body = parse(z.object({ reason: z.string().trim().max(300).default("Cancelled by customer") }), req.body ?? {});
+    return cancelTripRequest(parse(idParam, req.params).id, { type: "CUSTOMER", id: customerId }, { reason: body.reason, ip: req.ip });
   });
 
   /** Development only (PAYMENT_PROVIDER=fake): stands in for the Razorpay checkout sheet. */
