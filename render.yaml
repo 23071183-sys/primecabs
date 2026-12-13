@@ -46,7 +46,7 @@ services:
       # name, not the public one, so the address is written out. Change it if Render
       # gives the site a different name, or when a custom domain is added.)
       - key: CORS_ORIGINS
-        value: https://primecabs-admin.onrender.com
+        value: https://primecabs-admin.onrender.com,https://primecabs-customer.onrender.com,https://primecabs-driver.onrender.com
       - key: SMS_PROVIDER
         value: fake
       - key: PAYMENT_PROVIDER
@@ -95,4 +95,51 @@ services:
         value: "24"
       # The API's public address, baked into the build (see CORS_ORIGINS above for why).
       - key: VITE_API_URL
+        value: https://primecabs-api.onrender.com
+
+  # The customer and driver apps as websites, for demos on a computer (no Android needed).
+  # On a desktop screen they show in a phone-sized frame. The build downloads Flutter first,
+  # so it takes a few minutes.
+  - type: web
+    name: primecabs-customer
+    runtime: static
+    branch: main
+    autoDeploy: true
+    buildCommand: bash scripts/build-flutter-web.sh customer_flutter
+    staticPublishPath: ./apps/customer_flutter/build/web
+    pullRequestPreviewsEnabled: false
+    buildFilter:
+      paths:
+        - apps/customer_flutter/**
+        - packages/primecabs_core/**
+        - packages/primecabs_ui/**
+        - scripts/build-flutter-web.sh
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex
+    envVars:
+      - key: API_URL
+        value: https://primecabs-api.onrender.com
+
+  - type: web
+    name: primecabs-driver
+    runtime: static
+    branch: main
+    autoDeploy: true
+    buildCommand: bash scripts/build-flutter-web.sh driver_flutter
+    staticPublishPath: ./apps/driver_flutter/build/web
+    pullRequestPreviewsEnabled: false
+    buildFilter:
+      paths:
+        - apps/driver_flutter/**
+        - packages/primecabs_core/**
+        - packages/primecabs_ui/**
+        - scripts/build-flutter-web.sh
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex
+    envVars:
+      - key: API_URL
         value: https://primecabs-api.onrender.com

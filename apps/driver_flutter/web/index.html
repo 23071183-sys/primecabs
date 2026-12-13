@@ -1,46 +1,43 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+  <!-- Replaced by the value of `flutter build --base-href`; must start and end with "/". -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PrimeCabs Driver: publish intercity rides and accept car requests.">
+  <meta name="theme-color" content="#0B1220">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="primecabs_driver">
+  <meta name="apple-mobile-web-app-title" content="PrimeCabs Driver">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>primecabs_driver</title>
+  <title>PrimeCabs Driver</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /* Full screen on a phone. On a wider screen (a computer) the app sits in a
+       phone-sized frame, so it looks as it does on Android. */
+    html, body { margin: 0; height: 100%; background: #0B1220; overflow: hidden; }
+    #app { position: relative; width: 100%; height: 100%; }
+    @media (min-width: 600px) {
+      body { display: flex; align-items: center; justify-content: center; background: #05080f; }
+      #app {
+        width: 390px; height: min(844px, calc(100vh - 32px));
+        border: 10px solid #1C2433; border-radius: 36px; overflow: hidden;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, .6);
+      }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <div id="app"></div>
+  <!-- web/flutter_bootstrap.js starts the app inside #app. -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
