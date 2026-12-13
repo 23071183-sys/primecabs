@@ -21,6 +21,22 @@ class ResultsScreen extends ConsumerStatefulWidget {
 class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   late String _date = widget.date;
 
+  /// No ride suits: ask drivers for seats on this route and day instead.
+  Widget _requestSeats({required bool none}) => PcCard(
+        onTap: () => context.push(Uri(path: '/request-seats', queryParameters: {'from': widget.fromCityId, 'to': widget.toCityId, 'date': _date, 'seats': '${widget.seats}'}).toString()),
+        child: Row(children: [
+          const Icon(Icons.campaign_outlined, color: Brand.tealDark),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Txt.strong(none ? 'Request seats on this day' : 'No time that suits you?'),
+              const Txt.small('Tell us when you want to go. Drivers on this route can accept.'),
+            ]),
+          ),
+          const Icon(Icons.chevron_right),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final cities = ref.watch(citiesProvider).value ?? const <City>[];
@@ -50,14 +66,16 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                   EmptyView(
                     icon: Icons.event_busy_outlined,
                     title: r.routeExists ? 'No rides on this day' : 'No rides on this route yet',
-                    body: r.routeExists ? 'Try another date. Drivers publish rides up to a few days ahead.' : 'PrimeCabs is adding routes from Nagpur. Check back soon.',
+                    body: r.routeExists ? 'Try another date, or request seats and drivers on this route can accept.' : 'PrimeCabs is adding routes from Nagpur. Check back soon.',
                   ),
+                  if (r.routeExists) _requestSeats(none: true),
                 ];
               }
               final open = r.items.where((x) => x.available).length;
               return [
                 Txt.small('$open of ${r.items.length} ride${r.items.length > 1 ? 's' : ''} can be booked${r.distanceKm == null ? '' : ' · ${r.distanceKm} km'}'),
                 for (final ride in r.items) _RideTile(ride: ride, seats: widget.seats, gstIncluded: config?.gstIncluded ?? true),
+                _requestSeats(none: false),
               ];
             },
           ),

@@ -266,8 +266,12 @@ class PublicConfig {
         supportEmail = (j['support'] as Json)['email'] as String,
         gstIncluded = (j['gst'] as Json?)?['mode'] != 'ADDED',
         gstRatePercent = ((j['gst'] as Json?)?['ratePercent'] as num?) ?? 5,
-        refundPolicy = _list(j['refundPolicy'], RefundTier.fromJson);
+        refundPolicy = _list(j['refundPolicy'], RefundTier.fromJson),
+        requests = _opt(j['requests'], RequestRules.fromJson);
   final int bookingHorizonDays, bookingCutoffMinutes, seatHoldMinutes;
+
+  /// Phase 2 trip request rules; null on an older API.
+  final RequestRules? requests;
   final String supportPhone, supportEmail;
   final bool gstIncluded;
   final num gstRatePercent;
@@ -515,4 +519,137 @@ class CancelPreview {
   final bool cancellable;
   final int refundAmount, refundPercent;
   final String tierLabel;
+}
+
+// ---------------------------------------------------------------- Phase 2: trip requests
+
+/// Car Drop and Rental prices for one car type (paise).
+class RequestRate {
+  RequestRate.fromJson(Json j)
+      : vehicleTypeCode = j['vehicleTypeCode'] as String,
+        perKm = j['perKm'] as int,
+        rentalMinKmPerDay = j['rentalMinKmPerDay'] as int,
+        driverAllowancePerDay = j['driverAllowancePerDay'] as int;
+  final String vehicleTypeCode;
+  final int perKm, rentalMinKmPerDay, driverAllowancePerDay;
+}
+
+class RequestRules {
+  RequestRules.fromJson(Json j)
+      : advancePercent = j['advancePercent'] as int,
+        acceptWindowMinutes = j['acceptWindowMinutes'] as int,
+        minLeadMinutes = j['minLeadMinutes'] as int,
+        maxRentalDays = j['maxRentalDays'] as int,
+        rates = _list(j['rates'], RequestRate.fromJson);
+  final int advancePercent, acceptWindowMinutes, minLeadMinutes, maxRentalDays;
+  final List<RequestRate> rates;
+
+  /// Earliest pickup the API accepts (lead time plus 15 minutes).
+  Duration get earliestPickup => Duration(minutes: minLeadMinutes + 15);
+}
+
+enum TripRequestType { sharedSeats, fullCar, rental }
+
+enum TripRequestStatus { awaitingPayment, open, accepted, started, completed, cancelled, expired }
+
+String requestTypeApi(TripRequestType t) => switch (t) {
+      TripRequestType.sharedSeats => 'SHARED_SEATS',
+      TripRequestType.fullCar => 'FULL_CAR',
+      TripRequestType.rental => 'RENTAL',
+    };
+
+String requestTypeLabel(TripRequestType t) => switch (t) {
+      TripRequestType.sharedSeats => 'Shared seats',
+      TripRequestType.fullCar => 'Car Drop',
+      TripRequestType.rental => 'Rental',
+    };
+
+/// The fixed price of a request.
+class RequestPrice {
+  RequestPrice.fromJson(Json j)
+      : billableKm = j['billableKm'] as int,
+        ratePerKm = j['ratePerKm'] as int,
+        kmAmount = j['kmAmount'] as int,
+        allowanceAmount = j['allowanceAmount'] as int,
+        total = j['total'] as int,
+        gstIncluded = j['gstMode'] != 'ADDED',
+        gstAmount = j['gstAmount'] as int,
+        advanceAmount = j['advanceAmount'] as int,
+        balanceAmount = j['balanceAmount'] as int,
+        extraKmRate = j['extraKmRate'] as int?;
+  final int billableKm, ratePerKm, kmAmount, allowanceAmount, total, gstAmount, advanceAmount, balanceAmount;
+  final bool gstIncluded;
+  final int? extraKmRate;
+}
+
+/// POST /requests/quote: the price before the customer confirms.
+class RequestQuote {
+  RequestQuote.fromJson(Json j)
+      : distanceKm = j['distanceKm'] as int?,
+        price = RequestPrice.fromJson(j);
+  final int? distanceKm;
+  final RequestPrice price;
+}
+
+class RequestDriver {
+  RequestDriver.fromJson(Json j)
+      : name = j['name'] as String?,
+        phone = j['phone'] as String,
+        vehicle = j['vehicle'] as String,
+        registrationNo = j['registrationNo'] as String,
+        vehicleType = j['vehicleType'] as String;
+  final String? name;
+  final String phone, vehicle, registrationNo, vehicleType;
+}
+
+/// A customer's trip request, as GET /requests/:id returns it.
+class TripRequestView {
+  TripRequestView.fromJson(Json j)
+      : id = j['id'] as String,
+        code = j['code'] as String,
+        type = _enum(TripRequestType.values, j['type'] as String),
+        status = _enum(TripRequestStatus.values, j['status'] as String),
+        from = (j['from'] as Json)['name'] as String,
+        destination = j['destination'] as String,
+        pickupAddress = j['pickupAddress'] as String,
+        dropAddress = j['dropAddress'] as String?,
+        departureAt = DateTime.parse(j['departureAt'] as String),
+        days = j['days'] as int?,
+        travellers = j['travellers'] as int,
+        seats = j['seats'] as int,
+        vehicleType = (j['vehicleType'] as Json?)?['name'] as String?,
+        notes = j['notes'] as String?,
+        price = RequestPrice.fromJson(j['price'] as Json),
+        paymentDueAt = _date(j['paymentDueAt']),
+        expiresAt = _date(j['expiresAt']),
+        driver = _opt(j['driver'], RequestDriver.fromJson),
+        startCode = j['startCode'] as String?,
+        endCode = j['endCode'] as String?,
+        cancelReason = j['cancelReason'] as String?,
+        refunds = _list(j['refunds'], TicketRefund.fromJson);
+  final String id, code, from, destination, pickupAddress;
+  final TripRequestType type;
+  final TripRequestStatus status;
+  final String? dropAddress, vehicleType, notes, startCode, endCode, cancelReason;
+  final DateTime departureAt;
+  final int? days;
+  final int travellers, seats;
+  final RequestPrice price;
+  final DateTime? paymentDueAt, expiresAt;
+  final RequestDriver? driver;
+  final List<TicketRefund> refunds;
+
+  bool get isCancelledOrExpired => status == TripRequestStatus.cancelled || status == TripRequestStatus.expired;
+}
+
+/// Gateway order for a request's advance.
+class RequestPaymentOrder {
+  RequestPaymentOrder.fromJson(Json j)
+      : provider = j['provider'] as String,
+        orderId = j['orderId'] as String,
+        amount = j['amount'] as int,
+        requestCode = j['requestCode'] as String;
+  final String provider, orderId, requestCode;
+  final int amount;
+  bool get isTest => provider == 'FAKE';
 }

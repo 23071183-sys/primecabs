@@ -281,4 +281,65 @@ void main() {
       expect(SearchResult.fromJson({'routeId': null, 'items': []}).routeExists, isFalse);
     });
   });
+
+  group('trip requests', () {
+    test('reads the request rules from /config, and older APIs without them', () {
+      final base = {
+        'bookingHorizonDays': 30,
+        'bookingCutoffMinutes': 30,
+        'seatHoldMinutes': 5,
+        'support': {'phone': '+91', 'email': 'a@b.c'},
+        'refundPolicy': [],
+      };
+      expect(PublicConfig.fromJson(base).requests, isNull);
+      final c = PublicConfig.fromJson({
+        ...base,
+        'requests': {
+          'advancePercent': 20,
+          'acceptWindowMinutes': 60,
+          'minLeadMinutes': 120,
+          'maxRentalDays': 30,
+          'rates': [
+            {'vehicleTypeCode': 'SUV', 'perKm': 1600, 'rentalMinKmPerDay': 250, 'driverAllowancePerDay': 40000},
+          ],
+        },
+      });
+      expect(c.requests!.rates.single.perKm, 1600);
+      expect(c.requests!.earliestPickup, const Duration(minutes: 135));
+    });
+
+    test('parses statuses and types from the API spelling', () {
+      final r = TripRequestView.fromJson({
+        'id': 'r',
+        'code': 'RQ-261214-1001',
+        'type': 'FULL_CAR',
+        'status': 'AWAITING_PAYMENT',
+        'from': {'id': 'a', 'name': 'Nagpur'},
+        'destination': 'Seoni',
+        'pickupAddress': 'Civil Lines',
+        'departureAt': '2026-12-14T03:30:00.000Z',
+        'travellers': 3,
+        'seats': 6,
+        'price': {
+          'billableKm': 130,
+          'ratePerKm': 1200,
+          'kmAmount': 156000,
+          'allowanceAmount': 0,
+          'total': 156000,
+          'gstMode': 'INCLUDED',
+          'gstAmount': 7429,
+          'advanceAmount': 31200,
+          'balanceAmount': 124800,
+          'extraKmRate': null,
+        },
+        'paymentDueAt': '2026-12-13T07:00:00.000Z',
+        'refunds': [],
+      });
+      expect(r.type, TripRequestType.fullCar);
+      expect(r.status, TripRequestStatus.awaitingPayment);
+      expect(r.price.balanceAmount, 124800);
+      expect(r.driver, isNull);
+      expect(requestTypeApi(TripRequestType.sharedSeats), 'SHARED_SEATS');
+    });
+  });
 }

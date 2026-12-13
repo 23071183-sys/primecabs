@@ -10,6 +10,8 @@ import 'package:primecabs_core/primecabs_core.dart';
 import 'package:primecabs_customer/src/app_state.dart';
 import 'package:primecabs_customer/src/screens/book_screen.dart';
 import 'package:primecabs_customer/src/screens/profile_screen.dart';
+import 'package:primecabs_customer/src/screens/request_form.dart';
+import 'package:primecabs_customer/src/screens/request_screen.dart';
 import 'package:primecabs_customer/src/screens/sign_in_screen.dart';
 import 'package:primecabs_customer/src/screens/ticket_screen.dart';
 import 'package:primecabs_customer/src/widgets/booking_card.dart';
@@ -142,6 +144,87 @@ void main() {
       }
       expect(find.text('Ramesh Kumar'), findsOneWidget);
       expect(find.text('MH31AB1234'), findsOneWidget);
+    });
+  });
+
+  group('Trip requests', () {
+    Json price({int allowance = 0, int? extraKmRate}) => {
+          'billableKm': 1000,
+          'ratePerKm': 1600,
+          'kmAmount': 1600000,
+          'allowanceAmount': allowance,
+          'total': 1600000 + allowance,
+          'gstMode': 'INCLUDED',
+          'gstAmount': 83810,
+          'advanceAmount': 352000,
+          'balanceAmount': 1600000 + allowance - 352000,
+          'extraKmRate': extraKmRate,
+        };
+    Json request(String status, {String? startCode, Json? driver, String? paymentDueAt}) => {
+          'id': 'r1',
+          'code': 'RQ-261214-1001',
+          'type': 'RENTAL',
+          'status': status,
+          'from': {'id': 'c1', 'name': 'Nagpur'},
+          'to': null,
+          'destination': 'Ujjain',
+          'pickupAddress': 'Sitabuldi, Nagpur',
+          'dropAddress': null,
+          'departureAt': DateTime.now().add(const Duration(days: 1)).toUtc().toIso8601String(),
+          'days': 4,
+          'travellers': 4,
+          'seats': 6,
+          'vehicleType': {'id': 'v', 'name': 'SUV'},
+          'notes': null,
+          'price': price(allowance: 160000, extraKmRate: 1600),
+          'paymentDueAt': paymentDueAt,
+          'expiresAt': null,
+          'driver': driver,
+          'startCode': startCode,
+          'endCode': null,
+          'cancelReason': null,
+          'refunds': [],
+        };
+    ApiClient api(Json body) => ApiClient(baseUrl: 'http://test', client: MockClient((_) async => http.Response(jsonEncode(body), 200)));
+
+    testWidgets('rental price shows the allowance, the advance and the extra km rate', (tester) async {
+      final p = RequestPrice.fromJson(price(allowance: 160000, extraKmRate: 1600));
+      await tester.pumpWidget(_wrap(Scaffold(body: SingleChildScrollView(child: RequestPriceCard(price: p, type: TripRequestType.rental, days: 4)))));
+      expect(find.text('1000 km × ₹16'), findsOneWidget);
+      expect(find.text('Driver allowance (4 days)'), findsOneWidget);
+      expect(find.text('₹17,600'), findsOneWidget);
+      expect(find.text('Pay now'), findsOneWidget);
+      expect(find.text('₹3,520'), findsOneWidget);
+      expect(find.text('Pay the driver on the trip'), findsOneWidget);
+      expect(find.textContaining('₹16/km, from the odometer'), findsOneWidget);
+    });
+
+    testWidgets('an unpaid request offers to pay the advance', (tester) async {
+      final due = DateTime.now().add(const Duration(minutes: 10)).toUtc().toIso8601String();
+      await tester.pumpWidget(_wrap(const RequestScreen(requestId: 'r1'), overrides: [apiProvider.overrideWithValue(api(request('AWAITING_PAYMENT', paymentDueAt: due)))]));
+      await tester.pumpAndSettle();
+      expect(find.text('Pay to send your request'), findsOneWidget);
+      expect(find.text('Pay ₹3,520'), findsOneWidget);
+      expect(find.text('Cancel request'), findsOneWidget);
+    });
+
+    testWidgets('an accepted request shows the driver and the pickup code', (tester) async {
+      final driver = {'name': 'Ramesh Kumar', 'phone': '+919000000001', 'vehicle': 'White Mahindra XUV', 'registrationNo': 'MH31AB1234', 'vehicleType': 'SUV'};
+      await tester.pumpWidget(_wrap(const RequestScreen(requestId: 'r1'), overrides: [apiProvider.overrideWithValue(api(request('ACCEPTED', startCode: '4821', driver: driver)))]));
+      await tester.pumpAndSettle();
+      expect(find.text('Driver confirmed'), findsOneWidget);
+      expect(find.text('4821'), findsOneWidget);
+      expect(find.text('Ramesh Kumar'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Paid online'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Paid online'), findsOneWidget);
+    });
+
+    testWidgets('a request card in Bookings shows its type and status', (tester) async {
+      final r = TripRequestView.fromJson(request('OPEN'));
+      await tester.pumpWidget(_wrap(Scaffold(body: RequestCard(request: r))));
+      expect(find.text('RENTAL'), findsOneWidget);
+      expect(find.text('Finding a driver'), findsOneWidget);
+      expect(find.text('Ujjain'), findsOneWidget);
     });
   });
 }

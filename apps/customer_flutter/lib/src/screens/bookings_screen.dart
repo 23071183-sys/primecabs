@@ -6,6 +6,7 @@ import 'package:primecabs_ui/primecabs_ui.dart';
 
 import '../app_state.dart';
 import '../widgets/booking_card.dart';
+import 'request_screen.dart';
 
 class BookingsScreen extends ConsumerStatefulWidget {
   const BookingsScreen({super.key});
@@ -19,10 +20,20 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
   @override
   Widget build(BuildContext context) {
     final list = ref.watch(bookingsProvider(_tab));
+    // Car Drop, Rental and seat requests sit above the bookings in each tab.
+    final requests = ref.watch(requestsProvider(_tab == 'upcoming' ? 'active' : 'past')).value ?? const <TripRequestView>[];
+    final shown = switch (_tab) {
+      'upcoming' => requests,
+      'past' => requests.where((r) => r.status == TripRequestStatus.completed).toList(),
+      _ => requests.where((r) => r.isCancelledOrExpired).toList(),
+    };
     return Scaffold(
       appBar: AppBar(title: const Text('Bookings')),
       body: PcScreen(
-        onRefresh: () async => ref.refresh(bookingsProvider(_tab).future).then<void>((_) {}, onError: (_) {}),
+        onRefresh: () async {
+          ref.invalidate(requestsProvider);
+          await ref.refresh(bookingsProvider(_tab).future).then<void>((_) {}, onError: (_) {});
+        },
         children: [
           PcChoice<String>(
             value: _tab,
@@ -32,7 +43,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
           ...list.when(
             loading: () => [for (var i = 0; i < 3; i++) const Skeleton(height: 96, radius: 14)],
             error: (e, _) => [ErrorView(message: errorMessage(e), onRetry: () => ref.invalidate(bookingsProvider(_tab)))],
-            data: (items) => items.isEmpty
+            data: (items) => items.isEmpty && shown.isEmpty
                 ? [
                     EmptyView(
                       icon: Icons.confirmation_number_outlined,
@@ -41,7 +52,14 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                       action: _tab == 'upcoming' ? Btn('Search rides', expand: false, onPressed: () => context.go('/search')) : null,
                     ),
                   ]
-                : [for (final b in items) BookingCard(booking: b)],
+                : [
+                    if (shown.isNotEmpty) ...[
+                      const Txt.label('Car requests'),
+                      for (final r in shown) RequestCard(request: r),
+                      if (items.isNotEmpty) const Txt.label('Seat bookings'),
+                    ],
+                    for (final b in items) BookingCard(booking: b),
+                  ],
           ),
         ],
       ),

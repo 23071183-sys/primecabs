@@ -8,6 +8,7 @@ import 'package:primecabs_ui/primecabs_ui.dart';
 import '../app_state.dart';
 import '../widgets/booking_card.dart';
 import '../widgets/date_strip.dart';
+import '../widgets/from_to.dart';
 
 /// Most seats one search asks for. A booking can take every free seat (form 2.2); larger groups book twice.
 const maxSearchSeats = 8;
@@ -19,55 +20,13 @@ class SearchScreen extends ConsumerStatefulWidget {
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  String? _fromId, _toId;
   String _date = istDateString();
   int _seats = 1;
   bool _touched = false;
 
-  bool _hasRoute(List<RouteRef> routes, String? from, String? to) => routes.any((r) => r.fromCityId == from && r.toCityId == to);
-
-  Future<void> _pickCity({required bool from, required List<City> cities, required List<RouteRef> routes}) async {
-    final options = from
-        ? cities.where((c) => routes.any((r) => r.fromCityId == c.id)).toList()
-        : cities.where((c) => _fromId == null ? routes.any((r) => r.toCityId == c.id) : _hasRoute(routes, _fromId, c.id)).toList();
-    final picked = await showPcSheet<String>(
-      context,
-      title: from ? 'Leaving from' : 'Going to',
-      builder: (ctx) => Column(children: [
-        for (final c in options)
-          ListRow(
-            icon: c.isHub ? Icons.location_city : Icons.place_outlined,
-            title: c.name,
-            subtitle: c.isHub ? 'Hub city' : null,
-            trailing: (from ? _fromId : _toId) == c.id ? const Icon(Icons.check, color: Brand.teal) : null,
-            onTap: () => Navigator.pop(ctx, c.id),
-          ),
-        if (options.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Txt.small('No routes from this town yet.')),
-      ]),
-    );
-    if (picked == null) return;
-    setState(() {
-      if (from) {
-        _fromId = picked;
-        if (!_hasRoute(routes, _fromId, _toId)) _toId = null;
-      } else {
-        _toId = picked;
-      }
-    });
-  }
-
-  void _swap(List<RouteRef> routes) {
-    if (!_hasRoute(routes, _toId, _fromId)) {
-      toast(context, 'There is no route in that direction yet', error: true);
-      return;
-    }
-    setState(() {
-      final from = _fromId;
-      _fromId = _toId;
-      _toId = from;
-    });
-  }
-
+  // From and To are shared with Car Drop and Rental.
+  String? get _fromId => ref.read(tripPlacesProvider).fromId;
+  String? get _toId => ref.read(tripPlacesProvider).toId;
   void _search() {
     setState(() => _touched = true);
     if (_fromId == null || _toId == null) return;
@@ -97,7 +56,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final cityList = cities.value ?? const <City>[];
     final routeList = routes.value ?? const <RouteRef>[];
     // Default to the hub as the starting point.
-    if (_fromId == null && cityList.isNotEmpty) _fromId = cityList.firstWhere((c) => c.isHub, orElse: () => cityList.first).id;
+    ref.watch(tripPlacesProvider);
+    defaultHubFrom(ref, cityList);
     String? name(String? id) => cityList.where((c) => c.id == id).firstOrNull?.name;
 
     return Scaffold(
@@ -115,14 +75,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               Txt.body(me?.name == null ? 'Hello,' : 'Hello ${me!.name!.split(' ').first},', color: Colors.white70),
               const Txt.h1('Where are you going?', color: Colors.white),
               const SizedBox(height: 16),
-              _FromTo(
+              FromToCard(
                 from: name(_fromId),
                 to: name(_toId),
                 toError: _touched && _toId == null,
                 loading: !cities.hasValue || !routes.hasValue,
-                onFrom: () => _pickCity(from: true, cities: cityList, routes: routeList),
-                onTo: () => _pickCity(from: false, cities: cityList, routes: routeList),
-                onSwap: _fromId != null && _toId != null ? () => _swap(routeList) : null,
+                onFrom: () => pickTripPlace(context, ref, from: true, cities: cityList, routes: routeList),
+                onTo: () => pickTripPlace(context, ref, from: false, cities: cityList, routes: routeList),
+                onSwap: _fromId != null && _toId != null ? () => swapTripPlaces(context, ref, routeList) : null,
               ),
               const SizedBox(height: 16),
               const Txt.label('Travel date', color: Colors.white70),
@@ -159,66 +119,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ]),
       ),
-    );
-  }
-}
-
-class _FromTo extends StatelessWidget {
-  const _FromTo({required this.from, required this.to, required this.onFrom, required this.onTo, required this.onSwap, required this.toError, required this.loading});
-  final String? from, to;
-  final VoidCallback onFrom, onTo;
-  final VoidCallback? onSwap;
-  final bool toError, loading;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.pc;
-    Widget row(String label, String? value, String empty, IconData icon, VoidCallback onTap, {bool error = false}) => InkWell(
-          onTap: loading ? null : onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(children: [
-              Icon(icon, color: Brand.tealDark, size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Txt.caption(label),
-                  Text(
-                    value ?? (loading ? 'Loading…' : empty),
-                    style: TextStyle(fontSize: 17, fontWeight: value == null ? FontWeight.w400 : FontWeight.w600, color: error ? c.danger : (value == null ? c.textMuted : c.text)),
-                  ),
-                ]),
-              ),
-            ]),
-          ),
-        );
-    return Material(
-      color: c.card,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(children: [
-        Column(children: [
-          row('From', from, 'Choose a town', Icons.trip_origin, onFrom),
-          Divider(height: 1, indent: 50, color: c.border),
-          row('To', to, 'Choose where you are going', Icons.place, onTo, error: toError),
-        ]),
-        Positioned(
-          right: 12,
-          top: 0,
-          bottom: 0,
-          child: Center(
-            child: Semantics(
-              button: true,
-              label: 'Swap From and To',
-              child: Material(
-                color: c.cardMuted,
-                shape: CircleBorder(side: BorderSide(color: c.border)),
-                child: IconButton(onPressed: onSwap, icon: const Icon(Icons.swap_vert), color: Brand.navy, tooltip: 'Swap'),
-              ),
-            ),
-          ),
-        ),
-      ]),
     );
   }
 }

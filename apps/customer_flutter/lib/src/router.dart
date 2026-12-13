@@ -8,6 +8,8 @@ import 'screens/book_screen.dart';
 import 'screens/bookings_screen.dart';
 import 'screens/pay_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/request_screen.dart';
+import 'screens/request_tabs.dart';
 import 'screens/results_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/shell.dart';
@@ -53,10 +55,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/book/:rideId', builder: (_, s) => BookScreen(rideId: s.pathParameters['rideId']!, seats: int.tryParse(s.uri.queryParameters['seats'] ?? '') ?? 1)),
       GoRoute(path: '/pay/:id', builder: (_, s) => PayScreen(bookingId: s.pathParameters['id']!)),
       GoRoute(path: '/ticket/:id', builder: (_, s) => TicketScreen(bookingId: s.pathParameters['id']!)),
+      GoRoute(path: '/request/:id', builder: (_, s) => RequestScreen(requestId: s.pathParameters['id']!)),
+      GoRoute(
+        path: '/request-seats',
+        builder: (_, s) {
+          final q = s.uri.queryParameters;
+          return SeatsRequestScreen(fromCityId: q['from']!, toCityId: q['to']!, date: q['date']!, seats: int.tryParse(q['seats'] ?? '') ?? 1);
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => CustomerShell(shell: shell),
         branches: [
+          // Order matters: CustomerShell maps its visible tabs to these branch numbers.
           StatefulShellBranch(routes: [GoRoute(path: '/search', builder: (_, _) => const SearchScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/car-drop', builder: (_, _) => const CarDropScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/rental', builder: (_, _) => const RentalScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/bookings', builder: (_, _) => const BookingsScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/account', builder: (_, _) => const AccountScreen())]),
         ],

@@ -103,6 +103,47 @@ final bookingsProvider = FutureProvider.family<List<BookingSummary>, String>((re
 
 final ticketProvider = FutureProvider.autoDispose.family<Ticket, String>((ref, id) async => Ticket.fromJson(await ref.watch(apiProvider).get('/bookings/$id') as Json));
 
+final vehicleTypesProvider = FutureProvider<List<VehicleType>>((ref) async {
+  final list = await ref.watch(apiProvider).get('/vehicle-types') as List;
+  return list.map((e) => VehicleType.fromJson(e as Json)).toList();
+});
+
+// ---- Phase 2: places chosen on Shared Ride or Car Drop, shared by the tabs ----
+
+class TripPlaces {
+  const TripPlaces({this.fromId, this.toId});
+  final String? fromId, toId;
+
+  /// The Rental tab shows only once both places are chosen.
+  bool get complete => fromId != null && toId != null;
+}
+
+class TripPlacesNotifier extends Notifier<TripPlaces> {
+  @override
+  TripPlaces build() => const TripPlaces();
+
+  void set({String? fromId, String? toId}) => state = TripPlaces(fromId: fromId, toId: toId);
+  void setFrom(String? id) => state = TripPlaces(fromId: id, toId: state.toId);
+  void setTo(String? id) => state = TripPlaces(fromId: state.fromId, toId: id);
+}
+
+final tripPlacesProvider = NotifierProvider<TripPlacesNotifier, TripPlaces>(TripPlacesNotifier.new);
+
+/// "active" or "past" (past includes cancelled and expired).
+final requestsProvider = FutureProvider.family<List<TripRequestView>, String>((ref, tab) async {
+  final j = await ref.watch(apiProvider).get('/requests', query: {'tab': tab, 'limit': 50}) as Json;
+  return (j['items'] as List).map((e) => TripRequestView.fromJson(e as Json)).toList();
+});
+
+final requestProvider = FutureProvider.autoDispose.family<TripRequestView, String>(
+  (ref, id) async => TripRequestView.fromJson(await ref.watch(apiProvider).get('/requests/$id') as Json),
+);
+
+void refreshRequests(WidgetRef ref, {String? requestId}) {
+  ref.invalidate(requestsProvider);
+  if (requestId != null) ref.invalidate(requestProvider(requestId));
+}
+
 /// After a booking is created, paid or cancelled, refresh everything that shows it.
 void refreshBookings(WidgetRef ref, {String? bookingId}) {
   ref.invalidate(bookingsProvider);
