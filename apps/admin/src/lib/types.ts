@@ -197,7 +197,8 @@ export interface Refund {
   attempts: number;
   initiatedBy: string;
   createdAt: string;
-  booking?: { code: string };
+  booking?: { code: string } | null;
+  tripRequest?: { code: string } | null;
 }
 
 export interface Payment {
@@ -210,7 +211,8 @@ export interface Payment {
   paidAt: string | null;
   failureReason: string | null;
   createdAt: string;
-  booking: { code: string; status: BookingStatus };
+  booking: { code: string; status: BookingStatus } | null;
+  tripRequest: { code: string; status: TripRequestStatus } | null;
 }
 
 export interface PickupPoint {
@@ -279,6 +281,8 @@ export interface Settings {
   loginOtp: { length: number; ttlSeconds: number; maxAttempts: number; resendSeconds: number; maxPerHour: number };
   tripOtpMaxAttempts: number;
   support: { phone: string; email: string };
+  requestRates: RequestRate[];
+  requests: { advancePercent: number; acceptWindowMinutes: number; minLeadMinutes: number; maxRentalDays: number };
 }
 
 export interface AdminUser {
@@ -303,4 +307,69 @@ export interface AuditLog {
   after: unknown;
   ip: string | null;
   createdAt: string;
+}
+
+// ---- Phase 2 trip requests
+
+export interface RequestRate {
+  vehicleTypeCode: string;
+  perKm: number; // paise
+  rentalMinKmPerDay: number;
+  driverAllowancePerDay: number; // paise
+}
+
+export type TripRequestType = "SHARED_SEATS" | "FULL_CAR" | "RENTAL";
+export type TripRequestStatus = "AWAITING_PAYMENT" | "OPEN" | "ACCEPTED" | "STARTED" | "COMPLETED" | "CANCELLED" | "EXPIRED";
+
+/** As the admin API returns it (the database row with its relations). Money in paise. */
+export interface TripRequest {
+  id: string;
+  code: string;
+  type: TripRequestType;
+  status: TripRequestStatus;
+  fromCity: { id: string; name: string };
+  toCity: { id: string; name: string } | null;
+  destination: string;
+  pickupAddress: string;
+  dropAddress: string | null;
+  departureAt: string;
+  days: number | null;
+  travellers: number;
+  seats: number;
+  vehicleType: { id: string; name: string } | null;
+  notes: string | null;
+  customer: { name: string | null; phone: string };
+  billableKm: number;
+  ratePerKm: number;
+  kmAmount: number;
+  allowanceAmount: number;
+  total: number;
+  gstMode: "INCLUDED" | "ADDED";
+  gstRateBp: number;
+  gstAmount: number;
+  advancePercentBp: number;
+  advanceAmount: number;
+  balanceAmount: number;
+  extraKmRate: number | null;
+  paymentDueAt: string;
+  expiresAt: string | null;
+  acceptedDriver: { id: string; user: { name: string | null; phone: string } } | null;
+  acceptedVehicle: { registrationNo: string } | null;
+  acceptedAt: string | null;
+  rideId: string | null;
+  commissionRateBp: number | null;
+  commissionAmount: number | null;
+  driverEarning: number | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  payments: { id: string; amount: number; status: Payment["status"]; providerOrderId: string; providerPaymentId: string | null }[];
+  refunds: { id: string; amount: number; status: Refund["status"]; tierLabel: string; failureReason: string | null }[];
+}
+
+export interface TripRequestDetail extends TripRequest {
+  timeline: AuditLog[];
 }

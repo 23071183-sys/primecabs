@@ -10,7 +10,7 @@ import { Modal } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { inrFromPaise } from "@/lib/format";
+import { inrFromPaise, paiseFromRupees, rupeesFromPaise } from "@/lib/format";
 import type { DocumentType, Settings, VehicleType } from "@/lib/types";
 
 type Key = keyof Settings;
@@ -82,6 +82,12 @@ export function SettingsPage() {
   const [tiers, setTiers, tiersDirty] = useDraft(s?.refundTiers);
   const [support, setSupport, supportDirty] = useDraft(s?.support);
   const [otp, setOtp, otpDirty] = useDraft(s && { ...s.loginOtp, tripOtpMaxAttempts: s.tripOtpMaxAttempts });
+  const [rules, setRules, rulesDirty] = useDraft(s?.requests);
+  // Rates are kept in paise; edit them in rupees as text so "11.50" can be typed.
+  const [rates, setRates, ratesDirty] = useDraft(
+    s?.requestRates.map((r) => ({ vehicleTypeCode: r.vehicleTypeCode, perKm: rupeesFromPaise(r.perKm), rentalMinKmPerDay: String(r.rentalMinKmPerDay), driverAllowancePerDay: rupeesFromPaise(r.driverAllowancePerDay) })),
+  );
+  const vehicleTypes = useQuery({ queryKey: ["vehicle-types"], queryFn: () => api<VehicleType[]>("/admin/vehicle-types") });
 
   const toast = useToast();
   // One section can write several keys; show a single message for the whole save.
@@ -113,7 +119,7 @@ export function SettingsPage() {
         description="Changes apply to new bookings. Existing bookings keep the price and rules they were made with."
         actions={!editable && <Badge tone="gray"><Lock className="size-3" /> Only a super admin can change these</Badge>}
       />
-      {!s || !gst || !commission || !booking || !tiers || !support || !otp ? (
+      {!s || !gst || !commission || !booking || !tiers || !support || !otp || !rules || !rates ? (
         <div className="space-y-4">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-40 rounded-card" />
@@ -244,6 +250,96 @@ export function SettingsPage() {
               <TextInput label="Codes per hour" inputMode="numeric" value={String(otp.maxPerHour)} onChange={(e) => setOtp({ ...otp, maxPerHour: num(e.target.value) })} />
               <TextInput label="Boarding code tries" inputMode="numeric" value={String(otp.tripOtpMaxAttempts)} onChange={(e) => setOtp({ ...otp, tripOtpMaxAttempts: num(e.target.value) })} />
             </div>
+          </Section>
+
+          <Section
+            title="Car requests: rules"
+            description="Car Drop and Rental (Phase 2). Customers pay this share online when they request; shared-seat requests are always paid in full. Drivers in the city see the request until it is accepted or the window ends; then the customer is refunded in full."
+            editable={editable}
+            dirty={rulesDirty}
+            saving={save.isPending}
+            onSave={() => saveMany([["requests", rules]])}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextInput label="Advance paid online" suffix="%" inputMode="numeric" value={String(rules.advancePercent)} onChange={(e) => setRules({ ...rules, advancePercent: num(e.target.value) })} />
+              <TextInput label="Drivers have to accept within" suffix="minutes" inputMode="numeric" value={String(rules.acceptWindowMinutes)} onChange={(e) => setRules({ ...rules, acceptWindowMinutes: num(e.target.value) })} />
+              <TextInput label="Requests close" suffix="min before pickup" inputMode="numeric" value={String(rules.minLeadMinutes)} onChange={(e) => setRules({ ...rules, minLeadMinutes: num(e.target.value) })} />
+              <TextInput label="Longest rental" suffix="days" inputMode="numeric" value={String(rules.maxRentalDays)} onChange={(e) => setRules({ ...rules, maxRentalDays: num(e.target.value) })} />
+            </div>
+            <p className="text-xs text-ink-2">
+              So the earliest pickup a customer can ask for is {rules.minLeadMinutes + 15 >= 60 ? `${Math.floor((rules.minLeadMinutes + 15) / 60)} h ${(rules.minLeadMinutes + 15) % 60 ? `${(rules.minLeadMinutes + 15) % 60} min` : ""}`.trim() : `${rules.minLeadMinutes + 15} min`} from now.
+            </p>
+          </Section>
+
+          <Section
+            title="Car requests: rates"
+            description="Fixed prices per car type. Car Drop = route km × rate. Rental = days × minimum km a day × rate, plus the driver allowance a day; extra km are paid to the driver at the same rate. Car types not listed can't be requested."
+            editable={editable}
+            dirty={ratesDirty}
+            saving={save.isPending}
+            onSave={() => {
+              const value = rates.map((r) => ({
+                vehicleTypeCode: r.vehicleTypeCode,
+                perKm: paiseFromRupees(r.perKm) ?? NaN,
+                rentalMinKmPerDay: num(r.rentalMinKmPerDay),
+                driverAllowancePerDay: paiseFromRupees(r.driverAllowancePerDay) ?? NaN,
+              }));
+              if (value.some((v) => !Number.isFinite(v.perKm) || !Number.isFinite(v.driverAllowancePerDay) || !Number.isFinite(v.rentalMinKmPerDay))) {
+                toast("Check the rates: each needs a number.", "error");
+                return;
+              }
+              return saveMany([["requestRates", value]]);
+            }}
+          >
+            <div className="space-y-3">
+              {rates.map((r, i) => {
+                const name = vehicleTypes.data?.find((t) => t.code === r.vehicleTypeCode)?.name ?? r.vehicleTypeCode;
+                const set = (patch: Partial<typeof r>) => setRates(rates.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                const perKm = paiseFromRupees(r.perKm);
+                const allowance = paiseFromRupees(r.driverAllowancePerDay);
+                const minKm = Number(r.rentalMinKmPerDay);
+                return (
+                  <div key={r.vehicleTypeCode} className="rounded-xl p-3.5 ring-1 ring-line">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div className="text-sm font-semibold text-ink">{name}</div>
+                      {editable && rates.length > 1 && (
+                        <IconButton label={`Remove ${name}`} onClick={() => setRates(rates.filter((_, j) => j !== i))}>
+                          <Trash2 className="size-4" />
+                        </IconButton>
+                      )}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <TextInput label="Rate, ₹ per km" inputMode="decimal" value={r.perKm} onChange={(e) => set({ perKm: e.target.value })} />
+                      <TextInput label="Min km a day" inputMode="numeric" value={r.rentalMinKmPerDay} onChange={(e) => set({ rentalMinKmPerDay: e.target.value.replace(/\D/g, "") })} />
+                      <TextInput label="Allowance, ₹ a day" inputMode="decimal" value={r.driverAllowancePerDay} onChange={(e) => set({ driverAllowancePerDay: e.target.value })} />
+                    </div>
+                    {perKm != null && allowance != null && minKm > 0 && (
+                      <p className="mt-2 text-xs text-ink-2">
+                        Example: 100 km Car Drop {inrFromPaise(100 * perKm)} · 1-day rental {inrFromPaise(minKm * perKm + allowance)}
+                        {gst.mode === "ADDED" ? " + GST" : ", GST included"}.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {editable && (() => {
+              const missing = (vehicleTypes.data ?? []).filter((t) => t.active && !rates.some((r) => r.vehicleTypeCode === t.code));
+              return missing.length ? (
+                <SelectInput
+                  label="Allow another car type"
+                  value=""
+                  onChange={(e) => e.target.value && setRates([...rates, { vehicleTypeCode: e.target.value, perKm: "12", rentalMinKmPerDay: "250", driverAllowancePerDay: "300" }])}
+                >
+                  <option value="">Choose a car type…</option>
+                  {missing.map((t) => (
+                    <option key={t.code} value={t.code}>
+                      {t.name}
+                    </option>
+                  ))}
+                </SelectInput>
+              ) : null;
+            })()}
           </Section>
 
           <Section title="Support contact" description="Shown on every e-ticket." editable={editable} dirty={supportDirty} saving={save.isPending} onSave={() => saveMany([["support", support]])}>

@@ -78,7 +78,7 @@ function Refunds() {
           <Table>
             <thead>
               <tr>
-                <Th>Booking</Th>
+                <Th>Booking or request</Th>
                 <Th>When</Th>
                 <Th>Rule</Th>
                 <Th>Reason</Th>
@@ -90,7 +90,7 @@ function Refunds() {
             <tbody>
               {q.data.items.map((r) => (
                 <tr key={r.id}>
-                  <Td className="font-medium tabular">{r.booking?.code}</Td>
+                  <Td className="font-medium tabular">{r.booking?.code ?? r.tripRequest?.code}</Td>
                   <Td className="tabular text-ink-2">{fmtDateTime(r.createdAt)}</Td>
                   <Td className="text-ink-2">{r.tierLabel}</Td>
                   <Td className="max-w-56 text-ink-2">
@@ -155,7 +155,7 @@ function Payments() {
           <Table>
             <thead>
               <tr>
-                <Th>Booking</Th>
+                <Th>Booking or request</Th>
                 <Th>Gateway reference</Th>
                 <Th>Paid at</Th>
                 <Th className="text-right">Amount</Th>
@@ -166,7 +166,7 @@ function Payments() {
               {q.data.items.map((p) => (
                 <tr key={p.id}>
                   <Td>
-                    <div className="font-medium tabular">{p.booking.code}</div>
+                    <div className="font-medium tabular">{p.booking?.code ?? p.tripRequest?.code}</div>
                     <div className="text-xs text-ink-2">{p.provider === "FAKE" ? "Test gateway" : "Razorpay"}</div>
                   </Td>
                   <Td className="text-xs tabular text-ink-2">
