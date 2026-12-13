@@ -111,6 +111,31 @@ final referenceFareProvider = FutureProvider.family<ReferenceFare, FareQuery>((r
   return ReferenceFare.fromJson(j as Json);
 });
 
+// ---- Phase 2: trip requests ----
+
+/// Open requests for the driver's home city and approved cars.
+final openRequestsProvider = FutureProvider<List<DriverRequest>>((ref) async {
+  final j = await ref.watch(apiProvider).get('/driver/requests/open') as Json;
+  return (j['items'] as List).map((e) => DriverRequest.fromJson(e as Json)).toList();
+});
+
+/// Requests this driver accepted: "upcoming" or "past".
+final myRequestsProvider = FutureProvider.family<List<DriverRequest>, String>((ref, scope) async {
+  final list = await ref.watch(apiProvider).get('/driver/requests', query: {'scope': scope}) as List;
+  return list.map((e) => DriverRequest.fromJson(e as Json)).toList();
+});
+
+final driverRequestProvider = FutureProvider.autoDispose.family<DriverRequest, String>(
+  (ref, id) async => DriverRequest.fromJson(await ref.watch(apiProvider).get('/driver/requests/$id') as Json),
+);
+
+void refreshRequests(WidgetRef ref, {String? requestId}) {
+  ref.invalidate(openRequestsProvider);
+  ref.invalidate(myRequestsProvider);
+  ref.invalidate(ridesProvider); // a shared-seat request publishes a ride
+  if (requestId != null) ref.invalidate(driverRequestProvider(requestId));
+}
+
 /// After any change to rides or bookings, refresh everything that shows them.
 void refreshRides(WidgetRef ref, {String? rideId}) {
   ref.invalidate(ridesProvider);

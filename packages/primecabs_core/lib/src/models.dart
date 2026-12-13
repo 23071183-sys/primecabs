@@ -653,3 +653,57 @@ class RequestPaymentOrder {
   final int amount;
   bool get isTest => provider == 'FAKE';
 }
+
+class EligibleVehicle {
+  EligibleVehicle.fromJson(Json j)
+      : id = j['id'] as String,
+        registrationNo = j['registrationNo'] as String,
+        name = j['name'] as String;
+  final String id, registrationNo, name;
+}
+
+/// A trip request as a driver sees it: open ones in their city (no customer details),
+/// or ones they accepted (with the customer and addresses).
+class DriverRequest {
+  DriverRequest.fromJson(Json j)
+      : id = j['id'] as String,
+        code = j['code'] as String,
+        type = _enum(TripRequestType.values, j['type'] as String),
+        status = _enum(TripRequestStatus.values, j['status'] as String),
+        from = (j['from'] as Json)['name'] as String,
+        destination = j['destination'] as String,
+        distanceKm = j['distanceKm'] as int?,
+        pickupArea = j['pickupArea'] as String,
+        pickupAddress = j['pickupAddress'] as String?,
+        dropAddress = j['dropAddress'] as String?,
+        departureAt = DateTime.parse(j['departureAt'] as String),
+        days = j['days'] as int?,
+        travellers = j['travellers'] as int,
+        seats = j['seats'] as int,
+        vehicleType = (j['vehicleType'] as Json?)?['name'] as String?,
+        notes = j['notes'] as String?,
+        total = j['total'] as int,
+        advancePaidOnline = j['advancePaidOnline'] as int,
+        collectFromCustomer = j['collectFromCustomer'] as int,
+        billableKm = j['billableKm'] as int,
+        extraKmRate = j['extraKmRate'] as int?,
+        commission = j['commission'] as int?,
+        driverEarning = j['driverEarning'] as int?,
+        expiresAt = _date(j['expiresAt']),
+        eligibleVehicles = _list(j['eligibleVehicles'], EligibleVehicle.fromJson),
+        customerName = (j['customer'] as Json?)?['name'] as String?,
+        customerPhone = (j['customer'] as Json?)?['phone'] as String?,
+        rideId = j['rideId'] as String?;
+  final String id, code, from, destination, pickupArea;
+  final TripRequestType type;
+  final TripRequestStatus status;
+  final int? distanceKm, days, extraKmRate, commission, driverEarning;
+  final String? pickupAddress, dropAddress, vehicleType, notes, customerName, customerPhone, rideId;
+  final DateTime departureAt;
+  final DateTime? expiresAt;
+  final int travellers, seats, total, advancePaidOnline, collectFromCustomer, billableKm;
+  final List<EligibleVehicle> eligibleVehicles;
+
+  /// Accepted by this driver (customer details are shown).
+  bool get mine => customerPhone != null;
+}

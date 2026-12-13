@@ -8,6 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:primecabs_core/primecabs_core.dart';
 import 'package:primecabs_driver/src/app_state.dart';
+import 'package:primecabs_driver/src/screens/request_screen.dart';
+import 'package:primecabs_driver/src/screens/requests_screen.dart';
 import 'package:primecabs_driver/src/screens/sign_in_screen.dart';
 import 'package:primecabs_driver/src/widgets/ride_card.dart';
 import 'package:primecabs_ui/primecabs_ui.dart';
@@ -115,6 +117,63 @@ void main() {
       expect(homeFor(DriverMe.fromJson(me('REJECTED'))), '/onboarding');
       expect(homeFor(DriverMe.fromJson(me('PENDING'))), '/status');
       expect(homeFor(DriverMe.fromJson(me('SUSPENDED'))), '/status');
+    });
+  });
+
+  group('Trip requests', () {
+    Json request({String status = 'OPEN', bool mine = false}) => {
+          'id': 'q1',
+          'code': 'RQ-261214-1001',
+          'type': 'FULL_CAR',
+          'status': status,
+          'from': {'id': 'a', 'name': 'Nagpur'},
+          'to': {'id': 'b', 'name': 'Seoni'},
+          'destination': 'Seoni',
+          'distanceKm': 130,
+          'pickupArea': mine ? '12 Civil Lines' : 'Nagpur',
+          'pickupAddress': mine ? '12 Civil Lines' : null,
+          'dropAddress': null,
+          'departureAt': DateTime.now().toUtc().add(const Duration(days: 1)).toIso8601String(),
+          'days': null,
+          'travellers': 3,
+          'seats': 4,
+          'vehicleType': {'id': 'vt', 'name': 'Sedan'},
+          'notes': null,
+          'total': 156000,
+          'advancePaidOnline': 31200,
+          'collectFromCustomer': 124800,
+          'billableKm': 130,
+          'extraKmRate': null,
+          'commission': 14857,
+          'driverEarning': 133714,
+          'expiresAt': mine ? null : DateTime.now().toUtc().add(const Duration(minutes: 50)).toIso8601String(),
+          'eligibleVehicles': mine ? [] : [{'id': 'v1', 'registrationNo': 'MH31ZZ0001', 'name': 'Maruti Dzire'}],
+          'customer': mine ? {'name': 'Anita Sharma', 'phone': '+919000000003'} : null,
+          'rideId': null,
+        };
+    ApiClient api(Json body) => ApiClient(baseUrl: 'http://test', client: MockClient((_) async => http.Response(jsonEncode(body), 200)));
+
+    testWidgets('a card shows what the driver earns and what to collect', (tester) async {
+      await tester.pumpWidget(_wrap(Scaffold(body: RequestCard(request: DriverRequest.fromJson(request())))));
+      expect(find.text('CAR DROP'), findsOneWidget);
+      expect(find.text('₹1,337.14'), findsOneWidget);
+      expect(find.text('Collect ₹1,248 on the trip'), findsOneWidget);
+    });
+
+    testWidgets('an open request hides the customer and offers to accept', (tester) async {
+      await tester.pumpWidget(_wrap(const DriverRequestScreen(requestId: 'q1'), overrides: [apiProvider.overrideWithValue(api(request()))]));
+      await tester.pumpAndSettle();
+      expect(find.text('Accept · earn ₹1,337.14'), findsOneWidget);
+      expect(find.textContaining("You'll see the customer's name"), findsOneWidget);
+      expect(find.text('Anita Sharma'), findsNothing);
+    });
+
+    testWidgets('an accepted request shows the customer and the start button', (tester) async {
+      await tester.pumpWidget(_wrap(const DriverRequestScreen(requestId: 'q1'), overrides: [apiProvider.overrideWithValue(api(request(status: 'ACCEPTED', mine: true)))]));
+      await tester.pumpAndSettle();
+      expect(find.text('Anita Sharma'), findsOneWidget);
+      expect(find.text('Start trip'), findsOneWidget);
+      expect(find.text('Cancel trip'), findsOneWidget);
     });
   });
 }

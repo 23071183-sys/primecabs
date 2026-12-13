@@ -12,6 +12,8 @@ import 'screens/onboarding_screen.dart';
 import 'screens/payout_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/publish_screen.dart';
+import 'screens/request_screen.dart';
+import 'screens/requests_screen.dart';
 import 'screens/ride_screen.dart';
 import 'screens/shell.dart';
 import 'screens/sign_in_screen.dart';
@@ -56,10 +58,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       ]),
       GoRoute(path: '/publish', builder: (_, s) => PublishScreen(prefill: s.extra as PublishPrefill?, editRideId: s.uri.queryParameters['edit'])),
       GoRoute(path: '/ride/:id', builder: (_, s) => RideScreen(rideId: s.pathParameters['id']!)),
+      GoRoute(path: '/request/:id', builder: (_, s) => DriverRequestScreen(requestId: s.pathParameters['id']!)),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => DriverShell(shell: shell),
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/requests', builder: (_, _) => const RequestsScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/trips', builder: (_, _) => const TripsScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/earnings', builder: (_, _) => const EarningsScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/account', builder: (_, _) => const AccountScreen())]),
