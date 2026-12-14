@@ -58,11 +58,18 @@ export async function adminRoutes(r: FastifyInstance) {
     const dayAgo = new Date(now.getTime() - 86_400_000);
     const in6h = new Date(now.getTime() + 6 * 3_600_000);
     const paid = { status: { in: ["CONFIRMED", "COMPLETED"] as ("CONFIRMED" | "COMPLETED")[] }, confirmedAt: { gte: dayAgo }, ride: rideScope(a) };
-    const [driversPending, ridesPending, bookingsLast24h, revenue, refundsFailed, upcoming, emptySoon] = await Promise.all([
+    // Car requests paid online in the last 24 h and not refunded since (the advance, or the full price for shared seats).
+    const paidRequests: Prisma.TripRequestWhereInput = {
+      paidAt: { gte: dayAgo },
+      status: { in: ["OPEN", "ACCEPTED", "STARTED", "COMPLETED"] },
+      ...(a.cityIds ? { OR: [{ fromCityId: { in: a.cityIds } }, { toCityId: { in: a.cityIds } }] } : {}),
+    };
+    const [driversPending, ridesPending, bookingsLast24h, revenue, requestRevenue, refundsFailed, upcoming, emptySoon] = await Promise.all([
       prisma.driver.count({ where: { status: "PENDING", ...(a.cityIds ? { homeCityId: { in: a.cityIds } } : {}) } }),
       prisma.ride.count({ where: { status: "PENDING_APPROVAL", ...rideScope(a) } }),
       prisma.booking.count({ where: paid }),
       prisma.booking.aggregate({ where: paid, _sum: { total: true, commissionAmount: true } }),
+      prisma.tripRequest.aggregate({ where: paidRequests, _sum: { advanceAmount: true, commissionAmount: true } }),
       prisma.refund.count({ where: { status: "FAILED" } }),
       prisma.ride.findMany({
         where: { status: { in: ["OPEN", "FULL", "STARTED"] }, departureAt: { gte: new Date(now.getTime() - 3 * 3_600_000), lte: new Date(now.getTime() + 48 * 3_600_000) }, ...rideScope(a) },
@@ -76,8 +83,8 @@ export async function adminRoutes(r: FastifyInstance) {
       driversPending,
       ridesPending,
       bookingsLast24h,
-      revenueLast24h: revenue._sum.total ?? 0,
-      commissionLast24h: revenue._sum.commissionAmount ?? 0,
+      revenueLast24h: (revenue._sum.total ?? 0) + (requestRevenue._sum.advanceAmount ?? 0),
+      commissionLast24h: (revenue._sum.commissionAmount ?? 0) + (requestRevenue._sum.commissionAmount ?? 0),
       refundsFailed,
       emptyRidesNext6h: emptySoon,
       upcomingRides: upcoming.map((x) => ({

@@ -301,15 +301,30 @@ export async function driverEarnings(userId: string) {
   const now = new Date();
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
   const monthAgo = new Date(now.getTime() - 30 * 86_400_000);
-  const rows = await prisma.booking.findMany({
-    where: { ride: { driverId: driver.id }, status: { in: ["CONFIRMED", "COMPLETED"] } },
-    select: { status: true, seats: true, total: true, gstAmount: true, commissionAmount: true, driverEarning: true, ride: { select: { departureAt: true } } },
-  });
-  const sum = (since: Date) => rows.filter((b) => b.status === "COMPLETED" && b.ride.departureAt >= since).reduce((n, b) => n + b.driverEarning, 0);
+  const [rows, requests] = await Promise.all([
+    prisma.booking.findMany({
+      where: { ride: { driverId: driver.id }, status: { in: ["CONFIRMED", "COMPLETED"] } },
+      select: { status: true, seats: true, driverEarning: true, ride: { select: { departureAt: true } } },
+    }),
+    // Car requests (Car Drop, Rental, shared seats) the driver accepted. Their money is on the request, not on a booking.
+    prisma.tripRequest.findMany({
+      where: { acceptedDriverId: driver.id, status: { in: ["ACCEPTED", "STARTED", "COMPLETED"] } },
+      select: { type: true, status: true, seats: true, driverEarning: true, departureAt: true, completedAt: true },
+    }),
+  ]);
+  const done = [
+    ...rows.filter((b) => b.status === "COMPLETED").map((b) => ({ at: b.ride.departureAt, earning: b.driverEarning })),
+    ...requests.filter((r) => r.status === "COMPLETED").map((r) => ({ at: r.completedAt ?? r.departureAt, earning: r.driverEarning ?? 0 })),
+  ];
+  const sum = (since: Date) => done.filter((x) => x.at >= since).reduce((n, x) => n + x.earning, 0);
   return {
     last7Days: sum(weekAgo),
     last30Days: sum(monthAgo),
-    upcoming: rows.filter((b) => b.status === "CONFIRMED").reduce((n, b) => n + b.driverEarning, 0),
-    seatsSoldLast7Days: rows.filter((b) => b.ride.departureAt >= weekAgo).reduce((n, b) => n + b.seats, 0),
+    upcoming:
+      rows.filter((b) => b.status === "CONFIRMED").reduce((n, b) => n + b.driverEarning, 0) +
+      requests.filter((r) => r.status !== "COMPLETED").reduce((n, r) => n + (r.driverEarning ?? 0), 0),
+    seatsSoldLast7Days:
+      rows.filter((b) => b.ride.departureAt >= weekAgo).reduce((n, b) => n + b.seats, 0) +
+      requests.filter((r) => r.type === "SHARED_SEATS" && r.departureAt >= weekAgo).reduce((n, r) => n + r.seats, 0),
   };
 }

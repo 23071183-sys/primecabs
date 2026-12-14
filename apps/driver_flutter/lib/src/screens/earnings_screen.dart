@@ -14,7 +14,16 @@ class EarningsScreen extends ConsumerWidget {
     final c = context.pc;
     final summary = ref.watch(earningsProvider);
     final past = ref.watch(ridesProvider('past'));
-    final paid = (past.value ?? const <DriverRide>[]).where((r) => r.status == RideStatus.completed && r.earnings > 0).toList();
+    final pastRequests = ref.watch(myRequestsProvider('past'));
+    // Completed seat rides and completed car requests, newest first.
+    final paid = <_Done>[
+      for (final r in past.value ?? const <DriverRide>[])
+        if (r.status == RideStatus.completed && r.earnings > 0)
+          _Done(r.from, r.to, r.departureAt, '${r.seatsSold} seats', r.earnings, '/ride/${r.id}'),
+      for (final q in pastRequests.value ?? const <DriverRequest>[])
+        if (q.status == TripRequestStatus.completed && (q.driverEarning ?? 0) > 0)
+          _Done(q.from, q.destination, q.departureAt, requestTypeLabel(q.type), q.driverEarning!, '/request/${q.id}'),
+    ]..sort((a, b) => b.at.compareTo(a.at));
 
     Widget tile(String label, int? value) => Expanded(
           child: PcCard(
@@ -31,6 +40,7 @@ class EarningsScreen extends ConsumerWidget {
       body: PcScreen(
         onRefresh: () async {
           ref.invalidate(ridesProvider('past'));
+          ref.invalidate(myRequestsProvider('past'));
           await ref.refresh(earningsProvider.future).then<void>((_) {}, onError: (_) {}); // errors show on the screen itself
         },
         children: [
@@ -48,7 +58,7 @@ class EarningsScreen extends ConsumerWidget {
               ]),
             ),
           const Txt.label('Completed trips'),
-          if (past.isLoading)
+          if (past.isLoading || pastRequests.isLoading)
             const Skeleton(height: 64)
           else if (paid.isEmpty)
             const EmptyView(icon: Icons.account_balance_wallet_outlined, title: 'No earnings yet', body: 'When you finish a trip, what you earned appears here.')
@@ -59,14 +69,14 @@ class EarningsScreen extends ConsumerWidget {
                 for (var i = 0; i < paid.length; i++) ...[
                   if (i > 0) const Divider(),
                   InkWell(
-                    onTap: () => context.push('/ride/${paid[i].id}'),
+                    onTap: () => context.push(paid[i].path),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Row(children: [
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Txt.strong('${paid[i].from} → ${paid[i].to}'),
-                            Txt.small('${dayLabel(paid[i].departureAt)} · ${paid[i].seatsSold} seats'),
+                            Txt.small('${dayLabel(paid[i].at)} · ${paid[i].detail}'),
                           ]),
                         ),
                         Txt.strong(inr(paid[i].earnings), color: c.success),
@@ -80,4 +90,11 @@ class EarningsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _Done {
+  const _Done(this.from, this.to, this.at, this.detail, this.earnings, this.path);
+  final String from, to, detail, path;
+  final DateTime at;
+  final int earnings;
 }

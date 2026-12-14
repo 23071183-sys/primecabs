@@ -133,6 +133,7 @@ void refreshRequests(WidgetRef ref, {String? requestId}) {
   ref.invalidate(openRequestsProvider);
   ref.invalidate(myRequestsProvider);
   ref.invalidate(ridesProvider); // a shared-seat request publishes a ride
+  ref.invalidate(earningsProvider); // finishing a request adds to earnings
   if (requestId != null) ref.invalidate(driverRequestProvider(requestId));
 }
 
