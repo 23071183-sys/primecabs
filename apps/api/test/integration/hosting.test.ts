@@ -68,6 +68,7 @@ describe("GET /driver/reference-fare", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
       referenceSeatFare: 55_000,
+      fareRange: null,
       passengerSeats: 6,
       // ₹520 with 5% GST included: GST ₹24.76, 10% yellow-plate fee on ₹495.24 = ₹49.52, driver keeps ₹445.72
       perSeat: { customerPays: 52_000, gst: 2_476, commission: 4_952, commissionPercent: 10, driverEarns: 44_572 },

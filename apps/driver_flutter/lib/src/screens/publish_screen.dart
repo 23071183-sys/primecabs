@@ -89,17 +89,17 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
         if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
       };
       if (widget.editRideId != null) {
-        await api.put('/driver/rides/${widget.editRideId}', body);
+        final u = await api.put('/driver/rides/${widget.editRideId}', body) as Json;
         refreshRides(ref, rideId: widget.editRideId);
         if (!mounted) return;
-        toast(context, 'Ride updated. A fare change goes back for review.');
+        toast(context, u['status'] == 'PENDING_APPROVAL' ? 'Ride updated. The new fare is with PrimeCabs for approval.' : 'Ride updated');
         goBack(context, '/home');
         return;
       }
       final r = await api.post('/driver/rides', {...body, 'routeId': _routeId, 'vehicleId': _vehicleId}) as Json;
       refreshRides(ref);
       if (!mounted) return;
-      toast(context, 'Ride sent to PrimeCabs for fare approval');
+      toast(context, (r['ride'] as Json)['status'] == 'OPEN' ? 'Ride published. Customers can book it now.' : 'Ride sent to PrimeCabs for fare approval');
       final s = r['returnSuggestion'] == null ? null : ReturnSuggestion.fromJson(r['returnSuggestion'] as Json);
       if (s == null) {
         goBack(context, '/home');
@@ -179,12 +179,14 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
     final ref0 = _routeId != null && _vehicleId != null ? ref.watch(referenceFareProvider((routeId: _routeId!, vehicleId: _vehicleId!, seatFare: _debouncedFare))) : null;
     final refFare = ref0?.value;
     final est = refFare?.perSeat;
+    // Inside PrimeCabs' range the ride goes live at once; otherwise it's reviewed first.
+    final autoApproved = fare != null && refFare != null && refFare.inRange(fare);
     final arrival = dep is DepartureOk && route != null ? dep.at.add(Duration(minutes: route.durationMinutes)) : null;
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.editRideId == null ? 'Publish a ride' : 'Edit ride')),
       body: PcScreen(
-        footer: Btn(widget.editRideId == null ? 'Send for approval' : 'Save changes', icon: Icons.send, loading: _busy, onPressed: () => _save(dep)),
+        footer: Btn(widget.editRideId != null ? 'Save changes' : (autoApproved ? 'Publish ride' : 'Send for approval'), icon: Icons.send, loading: _busy, onPressed: () => _save(dep)),
         children: [
           PcChoice<String>(
             label: 'Route',
@@ -287,9 +289,11 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
             placeholder: refFare?.referenceSeatFare != null ? '${refFare!.referenceSeatFare! ~/ 100}' : '550',
             error: show('fare'),
-            hint: refFare?.referenceSeatFare != null
-                ? 'PrimeCabs reference for this route: ${inr(refFare!.referenceSeatFare)}. Fares near it are approved faster.'
-                : 'PrimeCabs reviews every fare before customers see the ride.',
+            hint: refFare == null || !refFare.hasRange
+                ? 'PrimeCabs reviews every fare before customers see the ride.'
+                : autoApproved
+                    ? 'Within the PrimeCabs range of ${_rangeLabel(refFare)}: your ride goes live straight away.'
+                    : 'PrimeCabs range for this route: ${_rangeLabel(refFare)}. A fare inside it goes live straight away; others are reviewed first.',
             onChanged: _onFareChanged,
           ),
           if (est != null && fare != null)
@@ -312,3 +316,6 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
     );
   }
 }
+
+/// "₹450–₹550", or one amount when the range is a single fare.
+String _rangeLabel(ReferenceFare f) => f.fareMin == f.fareMax ? inr(f.fareMin) : '${inr(f.fareMin)}–${inr(f.fareMax)}';

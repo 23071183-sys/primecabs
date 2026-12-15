@@ -21,6 +21,8 @@ export const requestCounterKey = (createdAt: Date) => `RQ${istYYMMDD(createdAt)}
 export type PriceRequestInput =
   | { type: "FULL_CAR"; routeKm: number; rate: RequestRate }
   | { type: "RENTAL"; days: number; rate: RequestRate }
+  // A driver's listed car: their own price per day (car and driver) and km included per day
+  | { type: "RENTAL_LISTING"; days: number; ratePerDay: number; kmPerDay: number; extraKmRate: number }
   | { type: "SHARED_SEATS"; routeKm: number; seatFare: number; seats: number };
 
 export interface RequestPrice {
@@ -44,6 +46,7 @@ const ceilToRupee = (paise: number) => Math.ceil(paise / 100) * 100;
 /**
  * Fixed price for a request.
  * FULL_CAR: route km × per-km rate. RENTAL: days × minimum km/day × rate + days × driver allowance.
+ * RENTAL_LISTING: days × the driver's price per day, with days × their km per day included.
  * SHARED_SEATS: seats × the route's seat fare, paid in full online (like a booking).
  * Advance: the advance % of the total, rounded up to a whole rupee (never more than the total).
  */
@@ -68,6 +71,13 @@ export function priceRequest(input: PriceRequestInput, gst: Settings["gst"], adv
       kmAmount = billableKm * ratePerKm;
       allowanceAmount = input.days * input.rate.driverAllowancePerDay;
       extraKmRate = input.rate.perKm;
+      break;
+    case "RENTAL_LISTING":
+      if (!Number.isInteger(input.days) || input.days <= 0) throw new RangeError("days must be a positive integer");
+      billableKm = input.days * input.kmPerDay;
+      ratePerKm = 0;
+      kmAmount = input.days * input.ratePerDay;
+      extraKmRate = input.extraKmRate;
       break;
     case "SHARED_SEATS":
       if (!Number.isInteger(input.seats) || input.seats <= 0) throw new RangeError("seats must be a positive integer");

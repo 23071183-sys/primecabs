@@ -21,6 +21,7 @@ import {
   adminSetDriverStatus,
 } from "../services/drivers.js";
 import { retryRefund } from "../services/refunds.js";
+import { adminListings, adminPauseListing } from "../services/rentalListings.js";
 import { adminGetRequest, adminListRequests, adminRequestQuery, cancelTripRequest } from "../services/tripRequests.js";
 import { approveRide, cancelRide, rejectRide } from "../services/rides.js";
 import { getSettings, updateSetting } from "../services/settings.js";
@@ -32,6 +33,9 @@ const paise = z.number().int().min(0).max(10_000_000);
 const id = (req: FastifyRequest) => parse(idParam, req.params).id;
 
 /** Rides a location admin may see: routes that start or end in one of their cities. */
+/** A route fare's range, or null when none is set (0/0). */
+const rangeOf = (f: { minSeatFare: number; maxSeatFare: number } | undefined) => (f && f.maxSeatFare > 0 ? { min: f.minSeatFare, max: f.maxSeatFare } : null);
+
 const rideScope = (a: AdminContext): Prisma.RideWhereInput =>
   a.cityIds ? { route: { OR: [{ fromCityId: { in: a.cityIds } }, { toCityId: { in: a.cityIds } }] } } : {};
 
@@ -200,6 +204,7 @@ export async function adminRoutes(r: FastifyInstance) {
         proposedSeatFare: x.proposedSeatFare,
         seatFare: x.seatFare,
         referenceSeatFare: x.route.fares.find((f) => f.vehicleTypeId === x.vehicle.vehicleTypeId)?.referenceSeatFare ?? null,
+        fareRange: rangeOf(x.route.fares.find((f) => f.vehicleTypeId === x.vehicle.vehicleTypeId)),
         confirmedBookings: x._count.bookings,
       })),
     };
@@ -218,6 +223,21 @@ export async function adminRoutes(r: FastifyInstance) {
         bookings: { select: { id: true, code: true, status: true, seats: true, total: true }, orderBy: { createdAt: "asc" } },
       },
     });
+  });
+
+  // ---- Rental listings (drivers' cars for rent with the driver)
+  r.get("/rental-listings", async (req) => {
+    const a = await requireAdmin(req, "rides.read");
+    return adminListings(a.cityIds);
+  });
+  r.post("/rental-listings/:id/pause", async (req) => {
+    const a = await requireAdmin(req, "rides.review");
+    const { reason } = parse(z.object({ reason: z.string().trim().min(3, "Give a reason").max(300) }), req.body);
+    return adminPauseListing(id(req), a.id, true, reason, a.cityIds, req.ip);
+  });
+  r.post("/rental-listings/:id/resume", async (req) => {
+    const a = await requireAdmin(req, "rides.review");
+    return adminPauseListing(id(req), a.id, false, undefined, a.cityIds, req.ip);
   });
 
   r.post("/rides/:id/approve", async (req) => {
@@ -506,13 +526,21 @@ export async function adminRoutes(r: FastifyInstance) {
     return { routes: routes.length, fromGoogle: google, changed, googleConfigured: mapsConfigured() };
   });
 
+  /** Fare range per seat for a route and car type. Drivers' fares inside it go live without review. */
   r.put("/route-fares", async (req) => {
     const a = await requireAdmin(req, "config.write");
-    const body = parse(z.object({ routeId: uuid, vehicleTypeId: uuid, referenceSeatFare: paise.positive() }), req.body);
+    const body = parse(
+      z
+        .object({ routeId: uuid, vehicleTypeId: uuid, minSeatFare: paise.positive(), maxSeatFare: paise.positive() })
+        .refine((b) => b.minSeatFare <= b.maxSeatFare, { message: "The lowest fare can't be more than the highest", path: ["maxSeatFare"] }),
+      req.body,
+    );
+    // The middle of the range prices shared-seat requests and pre-fills the driver's fare.
+    const data = { minSeatFare: body.minSeatFare, maxSeatFare: body.maxSeatFare, referenceSeatFare: Math.round((body.minSeatFare + body.maxSeatFare) / 200) * 100 };
     const fare = await prisma.routeFare.upsert({
       where: { routeId_vehicleTypeId: { routeId: body.routeId, vehicleTypeId: body.vehicleTypeId } },
-      create: body,
-      update: { referenceSeatFare: body.referenceSeatFare },
+      create: { routeId: body.routeId, vehicleTypeId: body.vehicleTypeId, ...data },
+      update: data,
     });
     await audit({ actorType: "ADMIN", actorId: a.id, action: "route_fare.set", entity: "route_fare", entityId: fare.id, after: fare, ip: req.ip });
     return fare;

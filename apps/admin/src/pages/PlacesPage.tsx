@@ -137,9 +137,9 @@ export function PlacesPage() {
       <Card className="mt-6" padded={false}>
         <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
           <div>
-            <CardTitle>Routes and reference fares</CardTitle>
+            <CardTitle>Routes and fare ranges</CardTitle>
             <p className="-mt-2 mb-4 max-w-3xl text-sm text-ink-2">
-              The reference fare per seat is shown next to a driver's proposed fare when you review rides. Journey time is Google Maps' driving time; when Google can't answer, it's the distance at 80 km/h.
+              A driver's fare per seat inside the route's range goes live straight away; outside it, the ride waits in Ride approvals. Journey time is Google Maps' driving time; when Google can't answer, it's the distance at 80 km/h.
             </p>
           </div>
           {edit && (
@@ -186,7 +186,7 @@ export function PlacesPage() {
                   </Td>
                   {types.data.filter((t) => t.active).map((t) => (
                     <Td key={t.id} className="text-right tabular text-ink-2">
-                      {inrFromPaise(r.fares.find((f) => f.vehicleTypeId === t.id)?.referenceSeatFare)}
+                      {fareRangeLabel(r.fares.find((f) => f.vehicleTypeId === t.id))}
                     </Td>
                   ))}
                   <Td className="text-right">
@@ -351,6 +351,9 @@ function PointModal({ city, point, onClose }: { city: City; point?: PickupPoint;
 /** The API's fallback when Google Maps can't answer: distance at 80 km/h, to the nearest 5 minutes (at least 10). */
 const AVERAGE_SPEED_KMH = 80;
 const journeyMinutes = (km: number) => Math.max(10, Math.round((km * 60) / AVERAGE_SPEED_KMH / 5) * 5);
+/** "₹450–₹550", or "Review all" when the route has no range for this car. */
+const fareRangeLabel = (f: { minSeatFare: number; maxSeatFare: number } | undefined) =>
+  !f || f.maxSeatFare === 0 ? "Review all" : f.minSeatFare === f.maxSeatFare ? inrFromPaise(f.minSeatFare) : `${inrFromPaise(f.minSeatFare)}–${inrFromPaise(f.maxSeatFare)}`;
 const hoursMinutes = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 
 function RouteModal({ route, cities, types, onClose }: { route: Route | null; cities: City[]; types: VehicleType[]; onClose: () => void }) {
@@ -363,14 +366,29 @@ function RouteModal({ route, cities, types, onClose }: { route: Route | null; ci
     distanceKm: String(route?.distanceKm ?? ""),
     active: route?.active ?? true,
   });
-  const [fares, setFares] = useState<Record<string, string>>(() =>
-    Object.fromEntries(types.map((t) => [t.id, route?.fares.find((x) => x.vehicleTypeId === t.id) ? rupeesFromPaise(route.fares.find((x) => x.vehicleTypeId === t.id)!.referenceSeatFare) : ""])),
+  const [fares, setFares] = useState<Record<string, { min: string; max: string }>>(() =>
+    Object.fromEntries(
+      types.map((t) => {
+        const x = route?.fares.find((y) => y.vehicleTypeId === t.id);
+        return [t.id, x && x.maxSeatFare > 0 ? { min: rupeesFromPaise(x.minSeatFare), max: rupeesFromPaise(x.maxSeatFare) } : { min: "", max: "" }];
+      }),
+    ),
   );
   const [error, setError] = useState<unknown>(null);
+  // Per car type: both ends or neither, and lowest ≤ highest.
+  const fareError = (t: string) => {
+    const v = fares[t] ?? { min: "", max: "" };
+    if (!v.min && !v.max) return undefined;
+    const lo = paiseFromRupees(v.min);
+    const hi = paiseFromRupees(v.max);
+    if (!lo || !hi) return "Enter both amounts";
+    return lo > hi ? "Lowest is more than highest" : undefined;
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (types.some((t) => fareError(t.id))) return;
     try {
       const base = { distanceKm: Number(f.distanceKm), active: f.active };
       let routeIds: string[];
@@ -382,9 +400,10 @@ function RouteModal({ route, cities, types, onClose }: { route: Route | null; ci
         routeIds = created;
       }
       for (const [vehicleTypeId, v] of Object.entries(fares)) {
-        const p = paiseFromRupees(v);
-        if (!p) continue;
-        for (const routeId of routeIds) await api("/admin/route-fares", { method: "PUT", body: { routeId, vehicleTypeId, referenceSeatFare: p } });
+        const minSeatFare = paiseFromRupees(v.min);
+        const maxSeatFare = paiseFromRupees(v.max);
+        if (!minSeatFare || !maxSeatFare) continue;
+        for (const routeId of routeIds) await api("/admin/route-fares", { method: "PUT", body: { routeId, vehicleTypeId, minSeatFare, maxSeatFare } });
       }
       await qc.invalidateQueries({ queryKey: ["routes"] });
       toast(route ? "Route saved" : "Route added in both directions");
@@ -448,11 +467,29 @@ function RouteModal({ route, cities, types, onClose }: { route: Route | null; ci
           </div>
         </div>
         <div>
-          <p className="mb-2 text-[13px] font-medium text-ink-2">Reference fare per seat{route ? "" : " (both directions)"}</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {types.map((t) => (
-              <TextInput key={t.id} label={t.name} prefix="₹" inputMode="decimal" value={fares[t.id] ?? ""} onChange={(e) => setFares({ ...fares, [t.id]: e.target.value })} />
-            ))}
+          <p className="text-[13px] font-medium text-ink-2">Fare range per seat{route ? "" : " (both directions)"}</p>
+          <p className="mb-3 text-[13px] text-ink-3">A driver's fare inside the range goes live straight away. Anything outside it comes to Ride approvals. Leave a car blank to review every fare.</p>
+          <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+            {types.map((t) => {
+              const v = fares[t.id] ?? { min: "", max: "" };
+              const set = (k: "min" | "max", x: string) => setFares({ ...fares, [t.id]: { ...v, [k]: x } });
+              const err = fareError(t.id);
+              return (
+                <div key={t.id}>
+                  <p className="mb-1.5 text-[13px] font-medium text-ink">{t.name}</p>
+                  <div className="flex items-center gap-2 [&>div]:flex-1">
+                    <TextInput label={`${t.name}, lowest fare`} hideLabel prefix="₹" placeholder="Lowest" inputMode="decimal" value={v.min} onChange={(e) => set("min", e.target.value)} aria-invalid={!!err} />
+                    <span className="text-sm text-ink-3">to</span>
+                    <TextInput label={`${t.name}, highest fare`} hideLabel prefix="₹" placeholder="Highest" inputMode="decimal" value={v.max} onChange={(e) => set("max", e.target.value)} aria-invalid={!!err} />
+                  </div>
+                  {err && (
+                    <p className="mt-1.5 text-xs text-danger" role="alert">
+                      {err}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
         {route && <Toggle label="Active" hint="Inactive routes don't appear in search." checked={f.active} onChange={(v) => setF({ ...f, active: v })} />}

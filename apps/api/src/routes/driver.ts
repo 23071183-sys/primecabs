@@ -18,6 +18,7 @@ import {
   uploadDocument,
   vehicleInput,
 } from "../services/drivers.js";
+import { createListing, listingInput, listingUpdate, myListings, updateListing } from "../services/rentalListings.js";
 import { cancelRide, createRide, driverEarnings, listDriverRides, rideInput, rideUpdate, updateRide } from "../services/rides.js";
 import { boardPassenger, completeRide, dropPassenger, getDriverRide, markNoShow } from "../services/trips.js";
 import {
@@ -157,6 +158,17 @@ export async function driverRoutes(r: FastifyInstance) {
     return cancelTripRequest(parse(idParam, req.params).id, { type: "DRIVER", id }, { reason, ip: req.ip });
   });
 
+  // ---- Rental listings: the driver's car, with them driving, for rent at their own price per day
+  r.get("/rental-listings", async (req) => myListings(await requireUser(req, "driver")));
+  r.post("/rental-listings", async (req, reply) => {
+    const userId = await requireUser(req, "driver");
+    return reply.status(201).send(await createListing(userId, parse(listingInput, req.body)));
+  });
+  r.put("/rental-listings/:id", async (req) => {
+    const userId = await requireUser(req, "driver");
+    return updateListing(userId, parse(idParam, req.params).id, parse(listingUpdate, req.body));
+  });
+
   /** Admin's reference seat fare for a route and one of the driver's vehicles, shown while publishing. */
   r.get("/reference-fare", async (req) => {
     const userId = await requireUser(req, "driver");
@@ -172,6 +184,8 @@ export async function driverRoutes(r: FastifyInstance) {
       : null;
     return {
       referenceSeatFare: fare?.referenceSeatFare ?? null,
+      // Fares in this range go live without review; null when the admin hasn't set one.
+      fareRange: fare && fare.maxSeatFare > 0 ? { min: fare.minSeatFare, max: fare.maxSeatFare } : null,
       passengerSeats: vehicle.vehicleType.passengerSeats,
       perSeat: estimate && { customerPays: estimate.total, gst: estimate.gstAmount, commission: estimate.commissionAmount, commissionPercent: estimate.commissionRateBp / 100, driverEarns: estimate.driverEarning },
     };

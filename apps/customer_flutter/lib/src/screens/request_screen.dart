@@ -87,7 +87,9 @@ class _RequestScreenState extends ConsumerState<RequestScreen> {
       if (!mounted) return;
       toast(
         context,
-        res['outcome'] == 'REFUNDED_TOO_LATE' ? 'The request had closed, so your payment is being refunded in full.' : 'Paid. Drivers can see your request now.',
+        res['outcome'] == 'REFUNDED_TOO_LATE'
+            ? 'The request had closed, so your payment is being refunded in full.'
+            : (r.isListedCar ? 'Paid. Your car is booked.' : 'Paid. Drivers can see your request now.'),
         error: res['outcome'] == 'REFUNDED_TOO_LATE',
       );
     } on ApiError catch (e) {
@@ -189,6 +191,8 @@ class _RequestScreenState extends ConsumerState<RequestScreen> {
             children: [
               _StatusPanel(r: r, now: now),
               _TripCard(r: r),
+              if (r.isListedCar && r.driver == null && !r.isCancelledOrExpired)
+                PcCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [InfoRow('Your car', r.listedCar!), if (r.listedCarDriver != null) InfoRow('Driver', r.listedCarDriver!)])),
               if (r.driver != null && (r.status == TripRequestStatus.accepted || r.status == TripRequestStatus.started)) _DriverCard(driver: r.driver!),
               RequestPriceCard(price: r.price, type: r.type, days: r.days, title: 'Price',
                   happened: r.status != TripRequestStatus.cancelled && r.status != TripRequestStatus.expired,
@@ -240,8 +244,10 @@ class _StatusPanel extends StatelessWidget {
       TripRequestStatus.awaitingPayment => (r.paymentDueAt?.isAfter(now) ?? false)
           ? panel(
               icon: Icons.timer_outlined,
-              title: 'Pay to send your request',
-              body: 'Drivers see it once the ${r.price.balanceAmount > 0 ? 'advance is' : 'payment is'} paid.',
+              title: r.isListedCar ? 'Pay to book this car' : 'Pay to send your request',
+              body: r.isListedCar
+                  ? '${r.listedCar} is held for you until then.'
+                  : 'Drivers see it once the ${r.price.balanceAmount > 0 ? 'advance is' : 'payment is'} paid.',
               trailing: Text(left(r.paymentDueAt), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: c.warning)),
               bg: c.warningBg,
               fg: c.warning,

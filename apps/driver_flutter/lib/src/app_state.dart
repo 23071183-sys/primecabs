@@ -150,3 +150,10 @@ String homeFor(DriverMe me) => switch (me.status) {
       DriverStatus.draft || DriverStatus.rejected => '/onboarding',
       _ => '/status',
     };
+
+// ---- Rental listings: the driver's cars for rent, with them driving ----
+
+final rentalListingsProvider = FutureProvider<List<RentalListing>>((ref) async {
+  final list = await ref.watch(apiProvider).get('/driver/rental-listings') as List;
+  return list.map((e) => RentalListing.fromJson(e as Json)).toList();
+});

@@ -12,6 +12,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { MoneyPage } from "./pages/MoneyPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PlacesPage } from "./pages/PlacesPage";
+import { RentalCarsPage } from "./pages/RentalCarsPage";
 import { RequestsPage } from "./pages/RequestsPage";
 import { RidesPage } from "./pages/RidesPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -56,6 +57,7 @@ export function App() {
           <Route path="rides" element={<Guard permission="rides.read"><RidesPage /></Guard>} />
           <Route path="bookings" element={<Guard permission="bookings.read"><BookingsPage /></Guard>} />
           <Route path="requests" element={<Guard permission="bookings.read"><RequestsPage /></Guard>} />
+          <Route path="rental-cars" element={<Guard permission="rides.read"><RentalCarsPage /></Guard>} />
           <Route path="money" element={<Guard permission="payments.read"><MoneyPage /></Guard>} />
           <Route path="places" element={<Guard permission="config.read"><PlacesPage /></Guard>} />
           <Route path="settings" element={<Guard permission="config.read"><SettingsPage /></Guard>} />

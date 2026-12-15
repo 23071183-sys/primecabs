@@ -35,10 +35,11 @@ describe("dates and phones", () => {
 });
 
 describe("fare comparison", () => {
-  it("compares a proposed fare with the route reference", () => {
-    expect(fareDiff(55_000, 50_000)).toEqual({ label: "10% above reference", tone: "amber" });
-    expect(fareDiff(45_000, 50_000)).toEqual({ label: "10% below reference", tone: "green" });
-    expect(fareDiff(50_000, 50_000)?.label).toBe("matches reference");
-    expect(fareDiff(50_000, null)).toBeNull();
+  it("places a proposed fare against the route's range", () => {
+    const range = { min: 45_000, max: 55_000 };
+    expect(fareDiff(60_000, range)).toEqual({ label: "₹50 above range", tone: "amber" });
+    expect(fareDiff(40_000, range)).toEqual({ label: "₹50 below range", tone: "green" });
+    expect(fareDiff(55_000, range).label).toBe("within range");
+    expect(fareDiff(50_000, null).label).toBe("no range set");
   });
 });

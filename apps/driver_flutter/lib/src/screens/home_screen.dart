@@ -67,6 +67,8 @@ class HomeScreen extends ConsumerWidget {
               const PcBanner(tone: Tone.warning, title: 'No approved vehicle', body: "Your vehicle is waiting for review. You can publish rides once it's approved.")
             else
               Btn('Publish a ride', icon: Icons.add_circle, onPressed: () => context.push('/publish')),
+            if (me != null && hasApprovedVehicle)
+              Btn('Host rental service', icon: Icons.car_rental, kind: BtnKind.secondary, onPressed: () => context.push('/rentals')),
             const Txt.label('Upcoming'),
             ...rides.when(
               loading: () => [for (var i = 0; i < 2; i++) const Skeleton(height: 120, radius: 14)],

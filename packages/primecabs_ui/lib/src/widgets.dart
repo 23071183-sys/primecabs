@@ -347,9 +347,9 @@ class PcChoice<T> extends StatelessWidget {
 }
 
 class PcStepper extends StatelessWidget {
-  const PcStepper({super.key, required this.label, required this.value, required this.min, required this.max, required this.onChanged, this.hint});
+  const PcStepper({super.key, required this.label, required this.value, required this.min, required this.max, required this.onChanged, this.hint, this.step = 1});
   final String label;
-  final int value, min, max;
+  final int value, min, max, step;
   final ValueChanged<int> onChanged;
   final String? hint;
 
@@ -372,9 +372,9 @@ class PcStepper extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       FieldLabel(label),
       Row(children: [
-        btn(Icons.remove, value - 1, 'Fewer'),
-        SizedBox(width: 56, child: Text('$value', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: c.text))),
-        btn(Icons.add, value + 1, 'More'),
+        btn(Icons.remove, value - step, 'Fewer'),
+        SizedBox(width: step > 1 ? 72 : 56, child: Text('$value', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: c.text))),
+        btn(Icons.add, value + step, 'More'),
       ]),
       if (hint != null) Padding(padding: const EdgeInsets.only(top: 6), child: Txt.small(hint!)),
     ]);

@@ -25,6 +25,7 @@ import { AppError, badRequest, conflict, forbidden, notFound } from "../errors.j
 import { audit } from "./audit.js";
 import { returnSeats } from "./holds.js";
 import { processRefund } from "./refunds.js";
+import { bookableListing, type BookableListing } from "./rentalListings.js";
 import { getSettings } from "./settings.js";
 
 /** How long a new request waits for the advance payment before it lapses. */
@@ -57,6 +58,7 @@ export const requestInput = z.discriminatedUnion("type", [
     travellers: z.number().int().min(1).max(20),
     pickupAddress: text(300),
     notes: z.string().trim().max(500).optional(),
+    listingId: uuid.optional(), // book this driver's listed car (vehicleTypeId must be the car's type)
   }),
   z.object({
     type: z.literal("SHARED_SEATS"),
@@ -93,7 +95,7 @@ async function resolveRequest(input: RequestInput, settings: Settings) {
   if (timing === "TOO_FAR_AHEAD") throw badRequest("TOO_FAR_AHEAD", `You can request up to ${settings.bookingHorizonDays} days ahead`);
 
   let vehicleType: { id: string; code: string; name: string; passengerSeats: number } | null = null;
-  let priceInput: PriceRequestInput;
+  let priceInput!: PriceRequestInput; // set below: from the route, PrimeCabs' rate, or a listed car
   if (input.type === "SHARED_SEATS") {
     // Cheapest reference seat fare the admin set for this route.
     const fare = await prisma.routeFare.findFirst({
@@ -108,18 +110,32 @@ async function resolveRequest(input: RequestInput, settings: Settings) {
       select: { id: true, code: true, name: true, passengerSeats: true },
     });
     const rate = vehicleType && settings.requestRates.find((r) => r.vehicleTypeCode === vehicleType!.code);
-    if (!vehicleType || !rate) throw badRequest("CAR_TYPE_NOT_OFFERED", "This car type isn't available for requests");
+    // A listed car has the driver's own price, so PrimeCabs' rate for the car type isn't needed.
+    const listed = input.type === "RENTAL" && !!input.listingId;
+    if (!vehicleType || (!rate && !listed)) throw badRequest("CAR_TYPE_NOT_OFFERED", "This car type isn't available for requests");
     if (input.travellers > vehicleType.passengerSeats) {
       throw badRequest("TOO_MANY_TRAVELLERS", `A ${vehicleType.name} takes up to ${vehicleType.passengerSeats} travellers`);
     }
     if (input.type === "RENTAL" && input.days > settings.requests.maxRentalDays) {
       throw badRequest("TOO_MANY_DAYS", `Rentals can be up to ${settings.requests.maxRentalDays} days`);
     }
-    priceInput = input.type === "RENTAL" ? { type: "RENTAL", days: input.days, rate } : { type: "FULL_CAR", routeKm: route!.distanceKm, rate };
+    if (!listed) priceInput = input.type === "RENTAL" ? { type: "RENTAL", days: input.days, rate: rate! } : { type: "FULL_CAR", routeKm: route!.distanceKm, rate: rate! };
+  }
+
+  // A listed car: the driver's own price, and the car must be free for the whole rental.
+  let listing: BookableListing | null = null;
+  if (input.type === "RENTAL" && input.listingId) {
+    listing = await bookableListing(input.listingId);
+    if (listing.cityId !== input.fromCityId || listing.vehicle.vehicleTypeId !== input.vehicleTypeId) throw notFound("Car");
+    const end = addMinutes(input.departureAt, input.days * 24 * 60);
+    if (await driverBusy(prisma, listing.driverId, input.departureAt, end)) {
+      throw conflict("CAR_NOT_AVAILABLE", "This car is already booked for some of those days. Pick other dates or another car.");
+    }
+    priceInput = { type: "RENTAL_LISTING", days: input.days, ratePerDay: listing.ratePerDay, kmPerDay: listing.kmPerDay, extraKmRate: listing.extraKmRate };
   }
 
   const price = priceRequest(priceInput, settings.gst, settings.requests.advancePercent);
-  return { from, to, route, vehicleType, price };
+  return { from, to, route, vehicleType, price, listing };
 }
 
 /** Price shown before the customer confirms. Nothing is saved. */
@@ -165,6 +181,13 @@ export async function createTripRequest(customerId: string, input: RequestInput)
   const now = new Date();
 
   const created = await prisma.$transaction(async (tx) => {
+    if (r.listing && input.type === "RENTAL") {
+      // Two customers booking the same car at once: the second waits here, then sees it taken.
+      await tx.$queryRaw`SELECT "id" FROM "rental_listings" WHERE "id" = ${r.listing.id} FOR UPDATE`;
+      if (await driverBusy(tx, r.listing.driverId, input.departureAt, addMinutes(input.departureAt, input.days * 24 * 60))) {
+        throw conflict("CAR_NOT_AVAILABLE", "Someone just booked this car for those days. Pick other dates or another car.");
+      }
+    }
     const code = await nextRequestCode(tx, now);
     const req = await tx.tripRequest.create({
       data: {
@@ -186,6 +209,15 @@ export async function createTripRequest(customerId: string, input: RequestInput)
         ...r.price,
         paymentDueAt: addMinutes(now, REQUEST_PAYMENT_MINUTES),
         ...tripCodes(),
+        // A listed car is held for this customer while they pay; paying confirms it.
+        ...(r.listing
+          ? {
+              listingId: r.listing.id,
+              acceptedDriverId: r.listing.driverId,
+              acceptedVehicleId: r.listing.vehicleId,
+              ...requestCommission(r.price.netAmount, settings.commission, r.listing.vehicle.plateType),
+            }
+          : {}),
       },
     });
     await audit({ actorType: "CUSTOMER", actorId: customerId, action: "request.created", entity: "trip_request", entityId: req.id, after: { code, type: req.type, total: req.total } }, tx);
@@ -275,8 +307,15 @@ export async function confirmRequestPayment(args: {
     const req = await tx.tripRequest.findUniqueOrThrow({ where: { id: requestId } });
     if (req.paidAt) return "ALREADY_PAID" as const;
 
+    // A listed car already has its driver: paying confirms the booking.
+    if (req.listingId && req.status === "AWAITING_PAYMENT" && req.departureAt > now) {
+      await tx.tripRequest.update({ where: { id: req.id }, data: { status: "ACCEPTED", paidAt: now, acceptedAt: now } });
+      await audit({ actorType: "SYSTEM", action: "request.paid", entity: "trip_request", entityId: req.id, after: { via: args.source, listingId: req.listingId } }, tx);
+      return "OPENED" as const;
+    }
+
     const expiresAt = requestAcceptDeadline(now, req.departureAt, settings.requests.acceptWindowMinutes, settings.requests.minLeadMinutes);
-    if (req.status === "AWAITING_PAYMENT" && expiresAt > now) {
+    if (!req.listingId && req.status === "AWAITING_PAYMENT" && expiresAt > now) {
       await tx.tripRequest.update({ where: { id: req.id }, data: { status: "OPEN", paidAt: now, expiresAt } });
       await audit({ actorType: "SYSTEM", action: "request.paid", entity: "trip_request", entityId: req.id, after: { via: args.source, expiresAt } }, tx);
       return "OPENED" as const;
@@ -358,6 +397,16 @@ function customerView(r: CustomerRow) {
             vehicle: `${r.acceptedVehicle.colour} ${r.acceptedVehicle.make} ${r.acceptedVehicle.model}`,
             registrationNo: r.acceptedVehicle.registrationNo,
             vehicleType: r.acceptedVehicle.vehicleType.name,
+          }
+        : null,
+    // A listed car is known from the start (contact details once it's paid).
+    listedCar:
+      r.listingId && r.acceptedDriver && r.acceptedVehicle
+        ? {
+            vehicle: `${r.acceptedVehicle.colour} ${r.acceptedVehicle.make} ${r.acceptedVehicle.model}`,
+            vehicleType: r.acceptedVehicle.vehicleType.name,
+            driverName: r.acceptedDriver.user.name,
+            kmPerDay: r.days ? Math.round(r.billableKm / r.days) : null,
           }
         : null,
     // The customer shows these to the driver at pickup and at drop.
@@ -659,6 +708,27 @@ function tripEnd(req: Pick<TripRequest, "type" | "departureAt" | "days">, durati
   return addMinutes(req.departureAt, durationMinutes ?? 6 * 60);
 }
 
+/**
+ * Is the driver taken between start and end? Counts their live rides, the trips they accepted,
+ * and their listed car while a customer is paying for it.
+ */
+export async function driverBusy(db: Tx | typeof prisma, driverId: string, start: Date, end: Date) {
+  const ride = await db.ride.findFirst({
+    where: { driverId, status: { in: [...ACTIVE_RIDE] }, departureAt: { lt: end }, arrivalAt: { gt: start } },
+    select: { id: true },
+  });
+  if (ride) return true;
+  const trips = await db.tripRequest.findMany({
+    where: {
+      acceptedDriverId: driverId,
+      departureAt: { lt: end },
+      OR: [{ status: { in: ["ACCEPTED", "STARTED"] } }, { status: "AWAITING_PAYMENT", paymentDueAt: { gt: new Date() } }],
+    },
+    include: { route: true },
+  });
+  return trips.some((t) => tripEnd(t, t.route?.durationMinutes ?? null) > start);
+}
+
 /** First driver to accept gets the request. The row lock makes a second accept fail cleanly. */
 export async function acceptTripRequest(userId: string, id: string, vehicleId: string) {
   const d = await approvedDriver(userId);
@@ -681,17 +751,7 @@ export async function acceptTripRequest(userId: string, id: string, vehicleId: s
 
     // The driver can't already be busy at that time.
     const end = tripEnd(req, req.route?.durationMinutes ?? null);
-    const clash = await tx.ride.findFirst({
-      where: { driverId: d.id, status: { in: [...ACTIVE_RIDE] }, departureAt: { lt: end }, arrivalAt: { gt: req.departureAt } },
-      select: { id: true },
-    });
-    const mine = await tx.tripRequest.findMany({
-      where: { acceptedDriverId: d.id, status: { in: ["ACCEPTED", "STARTED"] }, departureAt: { lt: end } },
-      include: { route: true },
-    });
-    if (clash || mine.some((m) => tripEnd(m, m.route?.durationMinutes ?? null) > req.departureAt)) {
-      throw conflict("DRIVER_BUSY", "You already have a trip at this time");
-    }
+    if (await driverBusy(tx, d.id, req.departureAt, end)) throw conflict("DRIVER_BUSY", "You already have a trip at this time");
 
     let rideId: string | null = null;
     if (req.type === "SHARED_SEATS") {

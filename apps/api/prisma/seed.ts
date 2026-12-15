@@ -88,7 +88,11 @@ async function places() {
       for (const t of types) {
         await prisma.routeFare.upsert({
           where: { routeId_vehicleTypeId: { routeId: route.id, vehicleTypeId: t.id } },
-          create: { routeId: route.id, vehicleTypeId: t.id, referenceSeatFare: rupees(reference[t.code] ?? 500) },
+          create: (() => {
+            // Range of ₹50 either side of the reference; fares inside it go live without review.
+            const mid = rupees(reference[t.code] ?? 500);
+            return { routeId: route.id, vehicleTypeId: t.id, referenceSeatFare: mid, minSeatFare: mid - rupees(50), maxSeatFare: mid + rupees(50) };
+          })(),
           update: {},
         });
       }

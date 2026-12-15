@@ -49,6 +49,17 @@ function assertDepartureAllowed(departureAt: Date, settings: Awaited<ReturnType<
   if (check === "TOO_FAR_AHEAD") throw badRequest("DEPARTURE_TOO_FAR", `You can publish up to ${settings.bookingHorizonDays} days ahead`);
 }
 
+/** The admin's fare range for a route and car type, or null when none is set (0/0). */
+async function fareRange(routeId: string, vehicleTypeId: string) {
+  const f = await prisma.routeFare.findUnique({ where: { routeId_vehicleTypeId: { routeId, vehicleTypeId } } });
+  return f && f.maxSeatFare > 0 ? { min: f.minSeatFare, max: f.maxSeatFare } : null;
+}
+
+/** A fare inside the admin's range goes live without review. */
+export const withinRange = (fare: number, range: { min: number; max: number } | null) => range !== null && fare >= range.min && fare <= range.max;
+
+const AUTO_REASON = "Within the PrimeCabs fare range";
+
 export async function createRide(userId: string, input: z.infer<typeof rideInput>) {
   const driver = await approvedDriverForUser(userId);
   const settings = await getSettings();
@@ -63,6 +74,7 @@ export async function createRide(userId: string, input: z.infer<typeof rideInput
   assertDepartureAllowed(input.departureAt, settings);
   const arrivalAt = addMinutes(input.departureAt, route.durationMinutes);
   await assertNoOverlap(driver.id, input.departureAt, arrivalAt);
+  const auto = withinRange(input.seatFare, await fareRange(route.id, vehicle.vehicleTypeId));
 
   const ride = await prisma.ride.create({
     data: {
@@ -75,11 +87,17 @@ export async function createRide(userId: string, input: z.infer<typeof rideInput
       availableSeats: input.totalSeats,
       proposedSeatFare: input.seatFare,
       notes: input.notes ?? null,
-      status: "PENDING_APPROVAL",
-      fareApprovals: { create: { proposedFare: input.seatFare } },
+      // Inside the admin's range: live straight away. Otherwise it waits in Ride approvals.
+      ...(auto ? { status: "OPEN" as const, seatFare: input.seatFare } : { status: "PENDING_APPROVAL" as const }),
+      fareApprovals: {
+        create: auto
+          ? { proposedFare: input.seatFare, decision: "APPROVED", approvedFare: input.seatFare, decidedAt: new Date(), reason: AUTO_REASON }
+          : { proposedFare: input.seatFare },
+      },
     },
   });
   await audit({ actorType: "DRIVER", actorId: userId, action: "ride.published", entity: "ride", entityId: ride.id, after: ride });
+  if (auto) await audit({ actorType: "SYSTEM", action: "ride.approved", entity: "ride", entityId: ride.id, after: { seatFare: input.seatFare, reason: AUTO_REASON } });
 
   // 2.5: offer the return journey, pre-filled.
   const reverse = await prisma.route.findUnique({ where: { fromCityId_toCityId: { fromCityId: route.toCityId, toCityId: route.fromCityId } } });
@@ -113,6 +131,8 @@ export async function updateRide(userId: string, rideId: string, input: z.infer<
   }
   const fareChanged = input.seatFare !== undefined && input.seatFare !== (ride.seatFare ?? ride.proposedSeatFare);
   const needsApproval = fareChanged || ride.status === "REJECTED";
+  const newFare = input.seatFare ?? ride.proposedSeatFare;
+  const auto = needsApproval && withinRange(newFare, await fareRange(ride.routeId, ride.vehicle.vehicleTypeId));
 
   const updated = await prisma.$transaction(async (tx) => {
     const r = await tx.ride.update({
@@ -123,13 +143,24 @@ export async function updateRide(userId: string, rideId: string, input: z.infer<
         totalSeats,
         availableSeats: totalSeats,
         notes: input.notes ?? ride.notes,
-        ...(needsApproval ? { status: "PENDING_APPROVAL", proposedSeatFare: input.seatFare ?? ride.proposedSeatFare, seatFare: null } : {}),
+        ...(needsApproval
+          ? auto
+            ? { status: "OPEN", proposedSeatFare: newFare, seatFare: newFare }
+            : { status: "PENDING_APPROVAL", proposedSeatFare: newFare, seatFare: null }
+          : {}),
       },
     });
-    if (needsApproval) await tx.fareApproval.create({ data: { rideId: ride.id, proposedFare: r.proposedSeatFare } });
+    if (needsApproval) {
+      await tx.fareApproval.create({
+        data: auto
+          ? { rideId: ride.id, proposedFare: newFare, decision: "APPROVED", approvedFare: newFare, decidedAt: new Date(), reason: AUTO_REASON }
+          : { rideId: ride.id, proposedFare: newFare },
+      });
+    }
     return r;
   });
   await audit({ actorType: "DRIVER", actorId: userId, action: "ride.updated", entity: "ride", entityId: ride.id, before: ride, after: updated });
+  if (auto) await audit({ actorType: "SYSTEM", action: "ride.approved", entity: "ride", entityId: ride.id, after: { seatFare: newFare, reason: AUTO_REASON } });
   return updated;
 }
 

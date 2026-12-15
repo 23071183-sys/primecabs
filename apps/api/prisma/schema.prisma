@@ -237,6 +237,7 @@ model Driver {
   documents        Document[]
   rides            Ride[]
   acceptedRequests TripRequest[]
+  rentalListings   RentalListing[]
 
   @@map("drivers")
 }
@@ -273,9 +274,10 @@ model Vehicle {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  documents    Document[]
-  rides        Ride[]
-  tripRequests TripRequest[]
+  documents     Document[]
+  rides         Ride[]
+  tripRequests  TripRequest[]
+  rentalListing RentalListing?
 
   @@map("vehicles")
 }
@@ -336,13 +338,14 @@ model City {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  pickupPoints PickupPoint[]
-  routesFrom   Route[]          @relation("RouteFrom")
-  routesTo     Route[]          @relation("RouteTo")
-  drivers      Driver[]
-  adminScopes  AdminCityScope[]
-  requestsFrom TripRequest[]    @relation("RequestFrom")
-  requestsTo   TripRequest[]    @relation("RequestTo")
+  pickupPoints   PickupPoint[]
+  routesFrom     Route[]          @relation("RouteFrom")
+  routesTo       Route[]          @relation("RouteTo")
+  drivers        Driver[]
+  adminScopes    AdminCityScope[]
+  requestsFrom   TripRequest[]    @relation("RequestFrom")
+  requestsTo     TripRequest[]    @relation("RequestTo")
+  rentalListings RentalListing[]
 
   @@unique([name, state])
   @@map("cities")
@@ -390,7 +393,10 @@ model RouteFare {
   route             Route       @relation(fields: [routeId], references: [id])
   vehicleTypeId     String
   vehicleType       VehicleType @relation(fields: [vehicleTypeId], references: [id])
-  referenceSeatFare Int // paise; shown to admin when reviewing a driver's fare
+  referenceSeatFare Int // paise; middle of the range. Prices shared-seat requests and pre-fills the driver's fare
+  // Fare range per seat (paise). A driver's fare inside it goes live without review; 0/0 = no range, so every fare is reviewed.
+  minSeatFare       Int         @default(0)
+  maxSeatFare       Int         @default(0)
 
   @@unique([routeId, vehicleTypeId])
   @@map("route_fares")
@@ -638,12 +644,15 @@ model TripRequest {
   expiresAt    DateTime? // OPEN expires (and is refunded) after this; set when paid
 
   acceptedDriverId  String?
-  acceptedDriver    Driver?   @relation(fields: [acceptedDriverId], references: [id])
+  acceptedDriver    Driver?        @relation(fields: [acceptedDriverId], references: [id])
   acceptedVehicleId String?
-  acceptedVehicle   Vehicle?  @relation(fields: [acceptedVehicleId], references: [id])
+  acceptedVehicle   Vehicle?       @relation(fields: [acceptedVehicleId], references: [id])
   acceptedAt        DateTime?
-  rideId            String?   @unique // SHARED_SEATS: the ride created on accept
-  ride              Ride?     @relation(fields: [rideId], references: [id])
+  rideId            String?        @unique // SHARED_SEATS: the ride created on accept
+  ride              Ride?          @relation(fields: [rideId], references: [id])
+  // RENTAL booked from a driver's listing: the driver and car are fixed when it's created, and paying confirms it
+  listingId         String?
+  listing           RentalListing? @relation(fields: [listingId], references: [id])
 
   // Set on accept, when the vehicle's plate type is known
   commissionModel  String?
@@ -673,6 +682,32 @@ model TripRequest {
   @@index([fromCityId, status])
   @@index([toCityId, status])
   @@map("trip_requests")
+}
+
+/// A driver offers their car, with themselves driving, for rentals from a city at their own price per day.
+/// Customers pick the car and book it directly; the booking is a RENTAL trip request already accepted by this driver.
+model RentalListing {
+  id            String   @id @default(uuid())
+  driverId      String
+  driver        Driver   @relation(fields: [driverId], references: [id])
+  vehicleId     String   @unique // one listing per car
+  vehicle       Vehicle  @relation(fields: [vehicleId], references: [id])
+  cityId        String
+  city          City     @relation(fields: [cityId], references: [id])
+  ratePerDay    Int // paise, car and driver, GST per settings
+  kmPerDay      Int // km included per day
+  extraKmRate   Int // paise per km beyond the included km, paid to the driver
+  description   String?
+  active        Boolean  @default(true) // the driver can pause it
+  pausedByAdmin Boolean  @default(false)
+  pauseReason   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  bookings TripRequest[]
+
+  @@index([cityId, active])
+  @@map("rental_listings")
 }
 
 model TripOtp {

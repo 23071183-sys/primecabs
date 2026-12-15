@@ -3,10 +3,10 @@ import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type Selec
 const control =
   "block w-full rounded-xl border-0 bg-card px-3 text-sm text-ink ring-1 ring-inset ring-line-strong placeholder:text-ink-3 focus:ring-2 focus:ring-inset focus:ring-teal-500 disabled:bg-muted disabled:text-ink-2 aria-invalid:ring-danger";
 
-export function Field({ label, hint, error, children, htmlFor }: { label: string; hint?: ReactNode; error?: string; children: ReactNode; htmlFor?: string }) {
+export function Field({ label, hint, error, children, htmlFor, hideLabel }: { label: string; hint?: ReactNode; error?: string; children: ReactNode; htmlFor?: string; hideLabel?: boolean }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-[13px] font-semibold text-ink-2">
+      <label htmlFor={htmlFor} className={hideLabel ? "sr-only" : "block text-[13px] font-semibold text-ink-2"}>
         {label}
       </label>
       {children}
@@ -21,12 +21,12 @@ export function Field({ label, hint, error, children, htmlFor }: { label: string
   );
 }
 
-type WithLabel = { label: string; hint?: ReactNode; error?: string };
+type WithLabel = { label: string; hint?: ReactNode; error?: string; /** Label for screen readers only. */ hideLabel?: boolean };
 
-export function TextInput({ label, hint, error, className = "", prefix, suffix, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "prefix"> & WithLabel & { prefix?: string; suffix?: string }) {
+export function TextInput({ label, hint, error, hideLabel, className = "", prefix, suffix, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "prefix"> & WithLabel & { prefix?: string; suffix?: string }) {
   const id = useId();
   return (
-    <Field label={label} hint={hint} error={error} htmlFor={id}>
+    <Field label={label} hint={hint} error={error} htmlFor={id} hideLabel={hideLabel}>
       <div className="relative">
         {prefix && <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-ink-2">{prefix}</span>}
         <input id={id} aria-invalid={!!error || undefined} {...rest} className={`${control} h-10 ${prefix ? "pl-7" : ""} ${suffix ? "pr-16" : ""} ${className}`} />

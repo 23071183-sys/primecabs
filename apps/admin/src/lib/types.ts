@@ -128,6 +128,8 @@ export interface RideRow {
   proposedSeatFare: number;
   seatFare: number | null;
   referenceSeatFare: number | null;
+  /** Fares in this range go live without review; null when no range is set. */
+  fareRange: { min: number; max: number } | null;
   confirmedBookings: number;
 }
 
@@ -257,7 +259,7 @@ export interface Route {
   active: boolean;
   fromCity: City;
   toCity: City;
-  fares: { id: string; vehicleTypeId: string; referenceSeatFare: number; vehicleType: VehicleType }[];
+  fares: { id: string; vehicleTypeId: string; referenceSeatFare: number; minSeatFare: number; maxSeatFare: number; vehicleType: VehicleType }[];
 }
 
 export interface DocumentType {
@@ -374,4 +376,21 @@ export interface TripRequest {
 
 export interface TripRequestDetail extends TripRequest {
   timeline: AuditLog[];
+}
+/** A driver's car listed for rental with the driver (admin view). */
+export interface RentalListing {
+  id: string;
+  vehicle: { id: string; name: string; colour: string; year: number; registrationNo: string };
+  vehicleType: { id: string; name: string; seats: number };
+  city: { id: string; name: string };
+  ratePerDay: number;
+  kmPerDay: number;
+  extraKmRate: number;
+  description: string | null;
+  active: boolean;
+  pausedByAdmin: boolean;
+  pauseReason: string | null;
+  live: boolean;
+  driver: { id: string; name: string | null; phone: string };
+  bookings: number;
 }

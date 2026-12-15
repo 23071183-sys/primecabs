@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  CarFront,
   Building2,
   ClipboardCheck,
   History,
@@ -41,6 +42,7 @@ const NAV: { heading?: string; items: NavItem[] }[] = [
       { to: "/rides", label: "Ride approvals", short: "Rides", icon: <ClipboardCheck className="size-4" />, permission: "rides.read", badge: (o) => o.ridesPending },
       { to: "/bookings", label: "Bookings", icon: <Ticket className="size-4" />, permission: "bookings.read" },
       { to: "/requests", label: "Car requests", short: "Requests", icon: <Inbox className="size-4" />, permission: "bookings.read" },
+      { to: "/rental-cars", label: "Rental cars", short: "Rentals", icon: <CarFront className="size-4" />, permission: "rides.read" },
       { to: "/money", label: "Payments and refunds", icon: <ReceiptIndianRupee className="size-4" />, permission: "payments.read", badge: (o) => o.refundsFailed },
     ],
   },

@@ -16,13 +16,16 @@ import type { Page, RideRow, RideStatus } from "@/lib/types";
 type Filter = "PENDING_APPROVAL" | "OPEN" | "FULL" | "STARTED" | "COMPLETED" | "REJECTED" | "CANCELLED";
 const LIMIT = 25;
 
-/** "+10% vs reference" with a tone: amber above, green at or below. */
-export function fareDiff(proposed: number, reference: number | null) {
-  if (!reference) return null;
-  const pct = Math.round(((proposed - reference) / reference) * 100);
-  if (pct === 0) return { label: "matches reference", tone: "green" as const };
-  return pct > 0 ? { label: `${pct}% above reference`, tone: "amber" as const } : { label: `${-pct}% below reference`, tone: "green" as const };
+/** Where a fare sits against the route's range: amber above it, green inside or below. */
+export function fareDiff(proposed: number, range: { min: number; max: number } | null) {
+  if (!range) return { label: "no range set", tone: "navy" as const };
+  if (proposed > range.max) return { label: `${inrFromPaise(proposed - range.max)} above range`, tone: "amber" as const };
+  if (proposed < range.min) return { label: `${inrFromPaise(range.min - proposed)} below range`, tone: "green" as const };
+  return { label: "within range", tone: "green" as const };
 }
+
+const rangeText = (range: { min: number; max: number } | null) =>
+  !range ? "Not set" : range.min === range.max ? inrFromPaise(range.min) : `${inrFromPaise(range.min)}–${inrFromPaise(range.max)}`;
 
 export function RidesPage() {
   const [params, setParams] = useSearchParams();
@@ -38,7 +41,7 @@ export function RidesPage() {
 
   return (
     <>
-      <PageHeader title="Ride approvals" description="Drivers propose the fare per seat. A ride only appears to customers after you approve its fare." />
+      <PageHeader title="Ride approvals" description="Drivers propose the fare per seat. Fares inside the route's range go live straight away; the rest wait here for you." />
       <Card padded={false}>
         <div className="border-b border-line p-4">
           <Tabs<Filter>
@@ -83,7 +86,7 @@ export function RidesPage() {
               </thead>
               <tbody>
                 {list.data.items.map((r) => {
-                  const diff = fareDiff(r.seatFare ?? r.proposedSeatFare, r.referenceSeatFare);
+                  const diff = fareDiff(r.seatFare ?? r.proposedSeatFare, r.fareRange);
                   return (
                     <RowButton key={r.id} onClick={() => setSelected(r)} selected={selected?.id === r.id}>
                       <Td className="whitespace-nowrap">
@@ -105,7 +108,7 @@ export function RidesPage() {
                       </Td>
                       <Td className="text-right">
                         <div className="font-medium tabular text-ink">{inrFromPaise(r.seatFare ?? r.proposedSeatFare)}</div>
-                        {diff && status === "PENDING_APPROVAL" && <div className={`text-xs ${diff.tone === "amber" ? "text-warning" : "text-success"}`}>{diff.label}</div>}
+                        {status === "PENDING_APPROVAL" && <div className={`text-xs ${diff.tone === "amber" ? "text-warning" : diff.tone === "green" ? "text-success" : "text-ink-2"}`}>{diff.label}</div>}
                       </Td>
                       <Td>
                         <StatusBadge status={r.status} />
@@ -143,7 +146,7 @@ function RideDrawer({ ride, onClose }: { ride: RideRow | null; onClose: () => vo
 
   if (!ride) return null;
   const pending = ride.status === "PENDING_APPROVAL";
-  const diff = fareDiff(ride.proposedSeatFare, ride.referenceSeatFare);
+  const diff = fareDiff(ride.proposedSeatFare, ride.fareRange);
   const cancellable: RideStatus[] = ["PENDING_APPROVAL", "OPEN", "FULL"];
 
   return (
@@ -203,11 +206,11 @@ function RideDrawer({ ride, onClose }: { ride: RideRow | null; onClose: () => vo
               <div className="text-xs text-ink-2">per seat, GST included</div>
             </div>
             <div className="text-right">
-              <div className="text-xs text-ink-2">Route reference</div>
-              <div className="text-base font-medium tabular text-ink-2">{inrFromPaise(ride.referenceSeatFare)}</div>
+              <div className="text-xs text-ink-2">Route fare range</div>
+              <div className="text-base font-medium tabular text-ink-2">{rangeText(ride.fareRange)}</div>
             </div>
           </div>
-          {diff && pending && (
+          {pending && (
             <div className="mt-3">
               <Badge tone={diff.tone}>{diff.label}</Badge>
             </div>

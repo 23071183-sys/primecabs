@@ -30,6 +30,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
   late String _date = widget.date ?? istDateString(addDays: 1);
   String _time = '09:00';
   String? _vehicleTypeId;
+  String? _listingId; // Rental: a driver's listed car, booked directly
   int _travellers = 1;
   late int _seats = widget.seats ?? 1;
   int _days = 2;
@@ -114,6 +115,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
           'travellers': _travellers,
           'pickupAddress': pickup,
           if (notes.isNotEmpty) 'notes': notes,
+          if (_listingId != null) 'listingId': _listingId,
         },
       TripRequestType.sharedSeats => {
           'type': 'SHARED_SEATS',
@@ -223,7 +225,23 @@ class _RequestFormState extends ConsumerState<RequestForm> {
     ];
     // Keep travellers within the chosen car.
     final car = offered.where((o) => o.type.id == _vehicleTypeId).firstOrNull;
-    final maxTravellers = car?.type.passengerSeats ?? 7;
+
+    // Rental: drivers' listed cars free for the whole rental (the list follows the town, dates and travellers).
+    final carsQuery = _rental && places.fromId != null ? (cityId: places.fromId!, departureAt: istToUtc(_date, _time).toIso8601String(), days: _days, travellers: _travellers) : null;
+    final listed = carsQuery == null ? null : ref.watch(rentalCarsProvider(carsQuery));
+    final listedCar = listed?.value?.where((x) => x.id == _listingId).firstOrNull;
+    // The chosen listed car is no longer free for these dates: go back to choosing.
+    if (_listingId != null && listed?.hasValue == true && listedCar == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _listingId = null;
+          _vehicleTypeId = null;
+        });
+        _requote();
+      });
+    }
+    final maxTravellers = listedCar?.seats ?? car?.type.passengerSeats ?? 7;
     if (_travellers > maxTravellers) _travellers = maxTravellers;
 
     final days = nextDays((config?.bookingHorizonDays ?? 30).clamp(1, 60));
@@ -235,10 +253,12 @@ class _RequestFormState extends ConsumerState<RequestForm> {
     return PcScreen(
       footer: Btn(
         _quote == null
-            ? (_shared ? 'Request seats' : 'Request a car')
+            ? (_shared ? 'Request seats' : (_listingId != null ? 'Book this car' : 'Request a car'))
             : _shared
                 ? 'Request and pay ${inr(_quote!.price.advanceAmount)}'
-                : 'Request · pay ${inr(_quote!.price.advanceAmount)} advance',
+                : _listingId != null
+                    ? 'Book · pay ${inr(_quote!.price.advanceAmount)} advance'
+                    : 'Request · pay ${inr(_quote!.price.advanceAmount)} advance',
         icon: Icons.send_outlined,
         loading: _sending,
         onPressed: _send,
@@ -293,9 +313,22 @@ class _RequestFormState extends ConsumerState<RequestForm> {
               _requote();
             },
           ),
+        if (_rental)
+          _ListedCars(
+            cars: listed,
+            selectedId: _listingId,
+            days: _days,
+            onSelect: (x) {
+              setState(() {
+                _listingId = x.id;
+                _vehicleTypeId = x.vehicleTypeId;
+              });
+              _requote();
+            },
+          ),
         if (!_shared) ...[
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const FieldLabel('Car type'),
+            FieldLabel(_rental ? 'Or ask all drivers, at PrimeCabs rates' : 'Car type'),
             if (offered.isEmpty) const Skeleton(height: 64, radius: 12),
             for (final o in offered)
               Padding(
@@ -303,9 +336,12 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                 child: _CarOption(
                   name: o.type.name,
                   detail: '${o.type.passengerSeats} travellers · ${inr(o.rate.perKm)}/km${_rental ? ' · ${o.rate.rentalMinKmPerDay} km/day' : ''}',
-                  selected: o.type.id == _vehicleTypeId,
+                  selected: _listingId == null && o.type.id == _vehicleTypeId,
                   onTap: () {
-                    setState(() => _vehicleTypeId = o.type.id);
+                    setState(() {
+                      _listingId = null;
+                      _vehicleTypeId = o.type.id;
+                    });
                     _requote();
                   },
                 ),
@@ -343,7 +379,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
         PcField(label: 'Note for the driver (optional)', controller: _notes, maxLines: 2, maxLength: 500, textCapitalization: TextCapitalization.sentences),
         if (_quoteError != null) PcBanner(tone: Tone.warning, body: _quoteError!),
         if (_quote != null) _PriceCard(quote: _quote!, type: widget.type, days: _days, rules: rules, loading: _quoting),
-        if (_quote == null && _quoteError == null) _HowItWorks(type: widget.type, rules: rules),
+        if (_quote == null && _quoteError == null) _HowItWorks(type: widget.type, rules: rules, listed: _listingId != null),
       ],
     );
   }
@@ -445,6 +481,9 @@ class RequestPriceCard extends StatelessWidget {
         if (title != null) ...[Txt.strong(title!), const SizedBox(height: 4)],
         if (type == TripRequestType.sharedSeats)
           InfoRow('Seats', inr(p.kmAmount))
+        else if (p.ratePerKm == 0 && days != null && days! > 0)
+          // A driver's listed car: priced per day.
+          InfoRow('$days day${days == 1 ? '' : 's'} × ${inr(p.kmAmount ~/ days!)}', inr(p.kmAmount))
         else
           InfoRow('${p.billableKm} km × ${inr(p.ratePerKm)}', inr(p.kmAmount)),
         if (p.allowanceAmount > 0) InfoRow('Driver allowance${days == null ? '' : ' ($days day${days == 1 ? '' : 's'})'}', inr(p.allowanceAmount)),
@@ -465,9 +504,10 @@ class RequestPriceCard extends StatelessWidget {
 }
 
 class _HowItWorks extends StatelessWidget {
-  const _HowItWorks({required this.type, required this.rules});
+  const _HowItWorks({required this.type, required this.rules, this.listed = false});
   final TripRequestType type;
   final RequestRules? rules;
+  final bool listed;
 
   @override
   Widget build(BuildContext context) {
@@ -477,6 +517,12 @@ class _HowItWorks extends StatelessWidget {
       TripRequestType.rental => 'Drivers in your starting town',
       _ => 'Drivers in both towns',
     };
+    if (listed) {
+      return PcBanner(
+        title: 'How booking a car works',
+        body: 'Pay $advance% now and the car is yours for those days, with its driver. Pay the rest to the driver on the trip.',
+      );
+    }
     return PcBanner(
       title: 'How requests work',
       body: type == TripRequestType.sharedSeats
@@ -485,5 +531,71 @@ class _HowItWorks extends StatelessWidget {
           : '$who see your request. Pay $advance% now and the rest to the driver on the trip. '
               'The first driver to accept gets the trip. If nobody accepts within $window minutes, the advance comes back to you.',
     );
+  }
+}
+
+/// Drivers' cars listed for rental that are free for the whole rental, cheapest first.
+class _ListedCars extends StatelessWidget {
+  const _ListedCars({required this.cars, required this.selectedId, required this.days, required this.onSelect});
+  final AsyncValue<List<RentalCar>>? cars;
+  final String? selectedId;
+  final int days;
+  final ValueChanged<RentalCar> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pc;
+    final list = cars;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const FieldLabel('Cars available'),
+      if (list == null)
+        const Txt.small('Choose your starting town to see cars.')
+      else
+        ...list.when(
+          loading: () => [for (var i = 0; i < 2; i++) const Padding(padding: EdgeInsets.only(bottom: 8), child: Skeleton(height: 96, radius: 14))],
+          error: (e, _) => [Txt.small(errorMessage(e), color: c.danger)],
+          data: (items) => items.isEmpty
+              ? [const Txt.small('No listed cars are free on these dates. Ask all drivers below instead.')]
+              : [
+                  for (final x in items)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Semantics(
+                        selected: x.id == selectedId,
+                        button: true,
+                        child: PcCard(
+                          highlight: x.id == selectedId,
+                          onTap: () => onSelect(x),
+                          padding: const EdgeInsets.all(14),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(color: c.primarySoft, borderRadius: BorderRadius.circular(12)),
+                              child: const Icon(Icons.directions_car_filled, color: Brand.tealDark),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Txt.strong(x.vehicleName),
+                                Txt.small('${x.colour} · ${x.year} · ${x.seats} travellers'),
+                                Txt.small('${x.kmPerDay} km/day included${x.driverName == null ? '' : ' · driven by ${x.driverName!.split(' ').first}'}'),
+                                if (x.description != null && x.description!.isNotEmpty) Txt.caption(x.description!, color: c.textMuted),
+                              ]),
+                            ),
+                            const SizedBox(width: 8),
+                            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                              Txt.strong(inr(x.ratePerDay)),
+                              const Txt.caption('a day'),
+                              const SizedBox(height: 4),
+                              Txt.caption('${inr(x.total)} for $days day${days == 1 ? '' : 's'}', color: c.textSecondary),
+                            ]),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ],
+        ),
+    ]);
   }
 }

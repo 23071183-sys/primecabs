@@ -161,3 +161,13 @@ void refreshBookings(WidgetRef ref, {String? bookingId}) {
   ref.invalidate(bookingsProvider);
   if (bookingId != null) ref.invalidate(ticketProvider(bookingId));
 }
+
+// ---- Rental: drivers' listed cars ----
+
+typedef RentalCarsQuery = ({String cityId, String departureAt, int days, int travellers});
+
+/// Listed cars free for the whole rental, with the price for those days.
+final rentalCarsProvider = FutureProvider.autoDispose.family<List<RentalCar>, RentalCarsQuery>((ref, q) async {
+  final j = await ref.watch(apiProvider).get('/rental-cars', query: {'cityId': q.cityId, 'departureAt': q.departureAt, 'days': q.days, 'travellers': q.travellers}) as Json;
+  return (j['items'] as List).map((e) => RentalCar.fromJson(e as Json)).toList();
+});

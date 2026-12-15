@@ -250,9 +250,16 @@ class PerSeatEstimate {
 class ReferenceFare {
   ReferenceFare.fromJson(Json j)
       : referenceSeatFare = j['referenceSeatFare'] as int?,
+        fareMin = (j['fareRange'] as Json?)?['min'] as int?,
+        fareMax = (j['fareRange'] as Json?)?['max'] as int?,
         passengerSeats = j['passengerSeats'] as int,
         perSeat = _opt(j['perSeat'], PerSeatEstimate.fromJson);
   final int? referenceSeatFare;
+
+  /// PrimeCabs' fare range per seat: a fare inside it goes live without review. Null when none is set.
+  final int? fareMin, fareMax;
+  bool get hasRange => fareMin != null && fareMax != null;
+  bool inRange(int fare) => hasRange && fare >= fareMin! && fare <= fareMax!;
   final int passengerSeats;
   final PerSeatEstimate? perSeat;
 }
@@ -632,8 +639,14 @@ class TripRequestView {
         startCode = j['startCode'] as String?,
         endCode = j['endCode'] as String?,
         cancelReason = j['cancelReason'] as String?,
+        listedCar = (j['listedCar'] as Json?)?['vehicle'] as String?,
+        listedCarDriver = (j['listedCar'] as Json?)?['driverName'] as String?,
         refunds = _list(j['refunds'], TicketRefund.fromJson);
   final String id, code, from, destination, pickupAddress;
+
+  /// Booked from a driver's rental listing: the car and its driver are known from the start.
+  final String? listedCar, listedCarDriver;
+  bool get isListedCar => listedCar != null;
   final TripRequestType type;
   final TripRequestStatus status;
   final String? dropAddress, vehicleType, notes, startCode, endCode, cancelReason;
@@ -715,4 +728,51 @@ class DriverRequest {
 
   /// Accepted by this driver (customer details are shown).
   bool get mine => customerPhone != null;
+}
+
+/// A driver's car offered for rental with the driver, at their own price per day.
+class RentalListing {
+  RentalListing.fromJson(Json j)
+      : id = j['id'] as String,
+        vehicleId = (j['vehicle'] as Json)['id'] as String,
+        vehicleName = (j['vehicle'] as Json)['name'] as String,
+        registrationNo = (j['vehicle'] as Json)['registrationNo'] as String?,
+        vehicleType = (j['vehicleType'] as Json)['name'] as String,
+        seats = (j['vehicleType'] as Json)['seats'] as int,
+        cityName = (j['city'] as Json)['name'] as String,
+        ratePerDay = j['ratePerDay'] as int,
+        kmPerDay = j['kmPerDay'] as int,
+        extraKmRate = j['extraKmRate'] as int,
+        description = j['description'] as String?,
+        active = j['active'] as bool,
+        pausedByAdmin = j['pausedByAdmin'] as bool,
+        pauseReason = j['pauseReason'] as String?,
+        live = j['live'] as bool;
+  final String id, vehicleId, vehicleName, vehicleType, cityName;
+  final String? registrationNo, description, pauseReason;
+  final int seats, ratePerDay, kmPerDay, extraKmRate;
+  final bool active, pausedByAdmin, live;
+}
+
+/// A listed car the customer can book for their dates, with the price for those days.
+class RentalCar {
+  RentalCar.fromJson(Json j)
+      : id = j['id'] as String,
+        vehicleName = (j['vehicle'] as Json)['name'] as String,
+        colour = (j['vehicle'] as Json)['colour'] as String,
+        year = (j['vehicle'] as Json)['year'] as int,
+        vehicleTypeId = (j['vehicleType'] as Json)['id'] as String,
+        vehicleType = (j['vehicleType'] as Json)['name'] as String,
+        seats = (j['vehicleType'] as Json)['seats'] as int,
+        driverName = j['driverName'] as String?,
+        ratePerDay = j['ratePerDay'] as int,
+        kmPerDay = j['kmPerDay'] as int,
+        extraKmRate = j['extraKmRate'] as int,
+        description = j['description'] as String?,
+        total = j['total'] as int,
+        advanceAmount = j['advanceAmount'] as int,
+        includedKm = j['includedKm'] as int;
+  final String id, vehicleName, colour, vehicleTypeId, vehicleType;
+  final String? driverName, description;
+  final int year, seats, ratePerDay, kmPerDay, extraKmRate, total, advanceAmount, includedKm;
 }

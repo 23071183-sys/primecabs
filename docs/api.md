@@ -26,6 +26,7 @@ Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and 
 |---|---|---|
 | GET/PUT | /me | Name, email, age and gender are required before booking |
 | GET | /rides/search?fromCityId&toCityId&date=YYYY-MM-DD&seats | IST date. Full rides come back with `available:false` and `unavailableReason` |
+| GET | /rental-cars?cityId&departureAt&days&travellers | Drivers' listed cars (with the driver) free for the whole rental, cheapest first, with `total`, `advanceAmount` and `includedKm` for those days. Book one with `POST /requests` (type RENTAL, `listingId`, the car's `vehicleTypeId`): paying the advance confirms it with that driver |
 | GET | /rides/:id | Ride with pickup points for both cities |
 | POST | /bookings/quote | `{rideId, seats, pickup, drop}`. A stop is `{pointId}` or `{address}` (spoke towns only) |
 | POST | /bookings | Quote body plus `passengers[{name, phone, age, gender}]`, one per seat → `HELD` booking with a 5-min hold |
@@ -73,7 +74,9 @@ A request has a fixed price; the customer pays an advance (`requests.advancePerc
 | POST | /driver/requests/:id/accept | `{vehicleId}`. First driver wins; others get 409 `REQUEST_TAKEN`. 409 `DRIVER_BUSY` if it clashes with the driver's rides or trips. A shared-seat request publishes a ride with the remaining seats |
 | POST | /driver/requests/:id/start, /complete | `{otp}`: the customer's start code (from 2 h before pickup), then end code |
 | POST | /driver/requests/:id/cancel | `{reason}`. The customer gets the whole advance back |
-| GET | /driver/reference-fare?routeId&vehicleId&seatFare? | Admin reference fare for the route and vehicle type, and a per-seat breakdown at the proposed fare (customer pays, GST, PrimeCabs fee, driver keeps), from the same pricing code as bookings |
+| GET | /driver/reference-fare?routeId&vehicleId&seatFare? | Admin reference fare and fare range (`fareRange: {min,max}` or null; a fare inside it goes live without review) for the route and vehicle type, and a per-seat breakdown at the proposed fare (customer pays, GST, PrimeCabs fee, driver keeps), from the same pricing code as bookings |
+| GET, POST | /driver/rental-listings | The driver's cars listed for rental: `ratePerDay`, `kmPerDay`, `extraKmRate` (paise), `description`, `active`. One listing per approved car, in the driver's home city |
+| PUT | /driver/rental-listings/:id | Change the price, km or description, or pause (`active:false`). Bookings already made keep their price |
 
 ## Admin (admin token; role checked on every call)
 | Area | Endpoints | Who |

@@ -12,6 +12,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/payout_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/publish_screen.dart';
+import 'screens/rental_screen.dart';
 import 'screens/request_screen.dart';
 import 'screens/requests_screen.dart';
 import 'screens/ride_screen.dart';
@@ -57,6 +58,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         GoRoute(path: 'documents', builder: (_, _) => const DocumentsScreen()),
       ]),
       GoRoute(path: '/publish', builder: (_, s) => PublishScreen(prefill: s.extra as PublishPrefill?, editRideId: s.uri.queryParameters['edit'])),
+      GoRoute(path: '/rentals', builder: (_, _) => const RentalListingsScreen(), routes: [
+        GoRoute(path: 'edit', builder: (_, s) => RentalListingFormScreen(listingId: s.uri.queryParameters['id'])),
+      ]),
       GoRoute(path: '/ride/:id', builder: (_, s) => RideScreen(rideId: s.pathParameters['id']!)),
       GoRoute(path: '/request/:id', builder: (_, s) => DriverRequestScreen(requestId: s.pathParameters['id']!)),
       StatefulShellRoute.indexedStack(
