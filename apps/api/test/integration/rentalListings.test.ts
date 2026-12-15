@@ -22,9 +22,10 @@ beforeEach(async () => {
 
 const inDays = (d: number) => new Date(Date.now() + d * 86_400_000);
 
-async function host(ratePerDay = 300_000) {
+/** perKm 1_200 × 250 km = ₹3,000 a day. */
+async function host(perKm = 1_200) {
   const d = await makeDriver(b);
-  const listing = await createListing(d.user.id, { vehicleId: d.vehicle.id, ratePerDay, kmPerDay: 250, extraKmRate: 1_400, description: "AC, music", active: true });
+  const listing = await createListing(d.user.id, { vehicleId: d.vehicle.id, kmPerDay: 250, extraKmRate: perKm, description: "AC, music", active: true });
   return { d, listing };
 }
 
@@ -50,11 +51,11 @@ async function book(listingId: string, departureAt: Date, days = 2) {
 
 describe("rental listings", () => {
   it("shows a listed car with its price for the days, cheapest first, without the number plate", async () => {
-    await host(350_000);
-    await host(300_000);
+    await host(1_400);
+    await host(1_200);
     const cars = await searchListings({ cityId: b.nagpur.id, departureAt: inDays(3), days: 2, travellers: 4 });
     expect(cars.map((c) => c.ratePerDay)).toEqual([300_000, 350_000]);
-    expect(cars[0]).toMatchObject({ total: 600_000, includedKm: 500, extraKmRate: 1_400 });
+    expect(cars[0]).toMatchObject({ total: 600_000, includedKm: 500, extraKmRate: 1_200 });
     expect(cars[0]!.vehicle).not.toHaveProperty("registrationNo");
     expect(await searchListings({ cityId: b.nagpur.id, departureAt: inDays(3), days: 2, travellers: 7 })).toHaveLength(0); // Ertiga takes 6
   });
@@ -102,10 +103,18 @@ describe("rental listings", () => {
     await expect(createTripRequest(c.id, rental(listing.id, inDays(3)))).rejects.toMatchObject({ code: "CAR_NOT_AVAILABLE" });
   });
 
+  it("works out the day price from the price per km and the minimum km", async () => {
+    const { d, listing } = await host();
+    expect(listing).toMatchObject({ ratePerDay: 300_000, kmPerDay: 250, extraKmRate: 1_200 });
+    expect(await updateListing(d.user.id, listing.id, { kmPerDay: 300 })).toMatchObject({ ratePerDay: 360_000 });
+    expect(await updateListing(d.user.id, listing.id, { active: false })).toMatchObject({ ratePerDay: 360_000 });
+    await expect(updateListing(d.user.id, listing.id, { kmPerDay: 50, extraKmRate: 900 })).rejects.toMatchObject({ code: "RATE_TOO_LOW" });
+  });
+
   it("allows one listing per car, for the driver's own approved car", async () => {
     const { d } = await host();
-    await expect(createListing(d.user.id, { vehicleId: d.vehicle.id, ratePerDay: 300_000, kmPerDay: 250, extraKmRate: 1_400, active: true })).rejects.toMatchObject({ code: "ALREADY_LISTED" });
+    await expect(createListing(d.user.id, { vehicleId: d.vehicle.id, kmPerDay: 250, extraKmRate: 1_200, active: true })).rejects.toMatchObject({ code: "ALREADY_LISTED" });
     const other = await makeDriver(b);
-    await expect(createListing(other.user.id, { vehicleId: d.vehicle.id, ratePerDay: 300_000, kmPerDay: 250, extraKmRate: 1_400, active: true })).rejects.toMatchObject({ status: 404 });
+    await expect(createListing(other.user.id, { vehicleId: d.vehicle.id, kmPerDay: 250, extraKmRate: 1_200, active: true })).rejects.toMatchObject({ status: 404 });
   });
 });

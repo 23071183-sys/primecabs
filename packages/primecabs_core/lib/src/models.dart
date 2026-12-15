@@ -714,6 +714,7 @@ class DriverRequest {
         eligibleVehicles = _list(j['eligibleVehicles'], EligibleVehicle.fromJson),
         customerName = (j['customer'] as Json?)?['name'] as String?,
         customerPhone = (j['customer'] as Json?)?['phone'] as String?,
+        mine = j['mine'] as bool? ?? j['customer'] != null,
         rideId = j['rideId'] as String?;
   final String id, code, from, destination, pickupArea;
   final TripRequestType type;
@@ -726,8 +727,8 @@ class DriverRequest {
   final int travellers, seats, total, advancePaidOnline, collectFromCustomer, billableKm;
   final List<EligibleVehicle> eligibleVehicles;
 
-  /// Accepted by this driver (customer details are shown).
-  bool get mine => customerPhone != null;
+  /// Assigned to this driver. The customer's phone and address come only once it's accepted and paid.
+  final bool mine;
 }
 
 /// A driver's car offered for rental with the driver, at their own price per day.

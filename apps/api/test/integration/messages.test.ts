@@ -4,7 +4,7 @@ import { fakeCheckoutSuccess } from "../../src/adapters/payments.js";
 import { prisma } from "../../src/db.js";
 import { listMessages, sendMessage, unreadMessages } from "../../src/services/messages.js";
 import { createListing } from "../../src/services/rentalListings.js";
-import { createRequestPaymentOrder, createTripRequest, verifyRequestPayment } from "../../src/services/tripRequests.js";
+import { createRequestPaymentOrder, createTripRequest, getCustomerRequest, getDriverRequest, verifyRequestPayment } from "../../src/services/tripRequests.js";
 import { makeCustomer, makeDriver, resetDb, seedBasics, type Basics } from "./helpers.js";
 
 let b: Basics;
@@ -15,7 +15,7 @@ beforeEach(async () => {
 
 async function rental(pay = true) {
   const d = await makeDriver(b);
-  const listing = await createListing(d.user.id, { vehicleId: d.vehicle.id, ratePerDay: 300_000, kmPerDay: 250, extraKmRate: 1_400, active: true });
+  const listing = await createListing(d.user.id, { vehicleId: d.vehicle.id, kmPerDay: 250, extraKmRate: 1_200, active: true });
   const c = await makeCustomer();
   const req = await createTripRequest(c.id, {
     type: "RENTAL",
@@ -73,5 +73,21 @@ describe("rental messages", () => {
     await prisma.tripRequest.update({ where: { id: req.id }, data: { completedAt: new Date(Date.now() - 4 * 86_400_000) } });
     expect((await listMessages("CUSTOMER", c.id, req.id)).canSend).toBe(false);
     await expect(sendMessage("CUSTOMER", c.id, req.id, "hello?")).rejects.toMatchObject({ code: "CHAT_CLOSED" });
+  });
+});
+
+describe("phone numbers on a listed-car rental", () => {
+  it("are shared only once the trip is accepted and paid", async () => {
+    const { d, c, req } = await rental(false);
+    // Booked but not paid: the driver knows the name, not the phone or address; the customer doesn't get the driver's phone.
+    const before = await getDriverRequest(d.user.id, req.id);
+    expect(before).toMatchObject({ mine: true, status: "AWAITING_PAYMENT", customer: { phone: null }, pickupAddress: null });
+    expect((await getCustomerRequest(req.id, c.id)).driver).toBeNull();
+
+    const order = await createRequestPaymentOrder(req.id, c.id);
+    await verifyRequestPayment(c.id, { requestId: req.id, ...fakeCheckoutSuccess(order.orderId) });
+    const after = await getDriverRequest(d.user.id, req.id);
+    expect(after).toMatchObject({ status: "ACCEPTED", customer: { phone: c.phone }, pickupAddress: "12 Civil Lines, Nagpur" });
+    expect((await getCustomerRequest(req.id, c.id)).driver).toMatchObject({ phone: d.user.phone });
   });
 });

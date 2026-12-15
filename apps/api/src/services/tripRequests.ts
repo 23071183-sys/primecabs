@@ -356,7 +356,7 @@ const customerInclude = {
 type CustomerRow = Prisma.TripRequestGetPayload<{ include: typeof customerInclude }>;
 
 function customerView(r: CustomerRow) {
-  const assigned = ["ACCEPTED", "STARTED"].includes(r.status);
+  const assigned = ["ACCEPTED", "STARTED"].includes(r.status) && !!r.paidAt; // driver contact only once accepted and paid
   return {
     id: r.id,
     code: r.code,
@@ -620,6 +620,9 @@ function driverView(r: DriverRow, d: ApprovedDriver, settings: Settings, mine: b
   const vehicles = fittingVehicles(d, r);
   // Earnings depend on the plate type of the car used; show it for the first fitting car.
   const estimate = vehicles[0] ? requestCommission(r.netAmount, settings.commission, vehicles[0].plateType) : null;
+  // Contact details only once the trip is accepted and paid (a listed car is assigned before it's paid).
+  const paid = mine && !!r.paidAt && ["ACCEPTED", "STARTED", "COMPLETED"].includes(r.status);
+  const contact = paid && r.status !== "COMPLETED";
   return {
     id: r.id,
     code: r.code,
@@ -630,9 +633,10 @@ function driverView(r: DriverRow, d: ApprovedDriver, settings: Settings, mine: b
     destination: r.destination,
     distanceKm: r.route?.distanceKm ?? null,
     durationMinutes: r.route?.durationMinutes ?? null, // approximate journey time from the route
-    pickupArea: mine ? r.pickupAddress : r.fromCity.name,
-    pickupAddress: mine ? r.pickupAddress : null,
-    dropAddress: mine ? r.dropAddress : null,
+    mine,
+    pickupArea: paid ? r.pickupAddress : r.fromCity.name,
+    pickupAddress: paid ? r.pickupAddress : null,
+    dropAddress: paid ? r.dropAddress : null,
     departureAt: r.departureAt,
     days: r.days,
     travellers: r.travellers,
@@ -648,7 +652,7 @@ function driverView(r: DriverRow, d: ApprovedDriver, settings: Settings, mine: b
     driverEarning: mine ? r.driverEarning : (estimate?.driverEarning ?? null),
     expiresAt: r.status === "OPEN" ? r.expiresAt : null,
     eligibleVehicles: mine ? [] : vehicles.map((v) => ({ id: v.id, registrationNo: v.registrationNo, name: `${v.make} ${v.model}` })),
-    customer: mine ? { name: r.customer.name, phone: r.customer.phone } : null,
+    customer: mine ? { name: r.customer.name, phone: contact ? r.customer.phone : null } : null,
     rideId: r.rideId,
   };
 }

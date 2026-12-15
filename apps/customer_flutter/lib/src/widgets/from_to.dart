@@ -18,7 +18,7 @@ void defaultHubFrom(WidgetRef ref, List<City> cities) {
 }
 
 /// Picks From or To (only towns with a route) and saves it for all tabs.
-/// [keepTo] (Rental): changing the start keeps the destination, so the Rental tab stays.
+/// [keepTo] (Rental): changing the start keeps the destination.
 Future<void> pickTripPlace(BuildContext context, WidgetRef ref, {required bool from, required List<City> cities, required List<RouteRef> routes, bool keepTo = false}) async {
   final places = ref.read(tripPlacesProvider);
   final options = from

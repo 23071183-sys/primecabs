@@ -176,9 +176,15 @@ class _DriverRequestScreenState extends ConsumerState<DriverRequestScreen> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Txt.strong(r.customerName ?? 'Customer'), Txt.small(phone(r.customerPhone))]),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Txt.strong(r.customerName ?? 'Customer'),
+                          if (r.customerPhone != null)
+                            Txt.small(phone(r.customerPhone))
+                          else if (r.status == TripRequestStatus.awaitingPayment)
+                            const Txt.small('Phone and address once the customer pays'),
+                        ]),
                       ),
-                      if (r.status == TripRequestStatus.accepted || r.status == TripRequestStatus.started)
+                      if (r.customerPhone != null)
                         IconButton.filledTonal(tooltip: 'Call customer', icon: const Icon(Icons.call), onPressed: () => callNumber(r.customerPhone!)),
                     ],
                   ),
@@ -247,7 +253,7 @@ class _ChatButton extends ConsumerWidget {
         icon: Icons.chat_bubble_outline,
         title: 'Message $first',
         subtitle: unread > 0 ? '$unread new message${unread == 1 ? '' : 's'}' : 'Pickup details, stops and plans',
-        trailing: unread > 0 ? Badge(label: Text('$unread'), backgroundColor: Brand.teal, textColor: Brand.navy) : const Icon(Icons.chevron_right),
+        trailing: unread > 0 ? Badge(label: Text('$unread'), backgroundColor: Brand.teal, textColor: Brand.navy) : null,
         onTap: () async {
           await context.push('/request/$requestId/chat', extra: customerName);
           ref.invalidate(unreadMessagesProvider(requestId));

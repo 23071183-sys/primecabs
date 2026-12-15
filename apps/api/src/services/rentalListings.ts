@@ -12,15 +12,25 @@ import { audit } from "./audit.js";
 import { getSettings } from "./settings.js";
 import { driverBusy } from "./tripRequests.js";
 
+// The driver sets a price per km (extraKmRate, paise) and the minimum km a day; the day price is
+// worked out here as km × price, and km beyond the minimum are charged at the same price.
 export const listingInput = z.object({
   vehicleId: uuid,
-  ratePerDay: rupeesToPaise.min(50_000, "Set at least ₹500 a day"), // paise, car and driver
   kmPerDay: z.number().int().min(50, "Include at least 50 km a day").max(1000),
-  extraKmRate: rupeesToPaise.max(10_000, "That's more than ₹100 a km"), // paise per extra km
+  extraKmRate: rupeesToPaise.min(100, "Enter your price per km").max(10_000, "That's more than ₹100 a km"),
   description: z.string().trim().max(500).optional(),
   active: z.boolean().default(true),
 });
 export const listingUpdate = listingInput.omit({ vehicleId: true }).partial();
+
+const MIN_DAY = 50_000; // ₹500
+
+/** Price per day for the minimum km, at least ₹500. */
+function dayPrice(kmPerDay: number, perKm: number) {
+  const day = kmPerDay * perKm;
+  if (day < MIN_DAY) throw badRequest("RATE_TOO_LOW", `That makes ₹${day / 100} a day. The lowest is ₹500: raise the price per km or the km.`);
+  return day;
+}
 
 const include = {
   vehicle: { include: { vehicleType: true } },
@@ -75,7 +85,8 @@ export async function createListing(userId: string, input: z.infer<typeof listin
   if (vehicle.status !== "APPROVED") throw forbidden("This car is waiting for approval");
   const exists = await prisma.rentalListing.findUnique({ where: { vehicleId: vehicle.id } });
   if (exists) throw conflict("ALREADY_LISTED", "This car is already listed. Edit its listing instead.");
-  const l = await prisma.rentalListing.create({ data: { ...input, description: input.description || null, driverId: d.id, cityId: d.homeCityId }, include });
+  const ratePerDay = dayPrice(input.kmPerDay, input.extraKmRate);
+  const l = await prisma.rentalListing.create({ data: { ...input, ratePerDay, description: input.description || null, driverId: d.id, cityId: d.homeCityId }, include });
   await audit({ actorType: "DRIVER", actorId: userId, action: "rental_listing.created", entity: "rental_listing", entityId: l.id, after: view(l) });
   return view(l);
 }
@@ -85,7 +96,14 @@ export async function updateListing(userId: string, id: string, input: z.infer<t
   const d = await driverFor(userId);
   const before = await prisma.rentalListing.findUnique({ where: { id } });
   if (!before || before.driverId !== d.id) throw notFound("Listing");
-  const data = { ...input, ...(input.description !== undefined ? { description: input.description || null } : {}) };
+  const data = {
+    ...input,
+    ...(input.description !== undefined ? { description: input.description || null } : {}),
+    // Pausing or editing the description keeps the price; a new km or price per km re-works it.
+    ...(input.kmPerDay !== undefined || input.extraKmRate !== undefined
+      ? { ratePerDay: dayPrice(input.kmPerDay ?? before.kmPerDay, input.extraKmRate ?? before.extraKmRate) }
+      : {}),
+  };
   const l = await prisma.rentalListing.update({ where: { id }, data, include });
   await audit({ actorType: "DRIVER", actorId: userId, action: "rental_listing.updated", entity: "rental_listing", entityId: id, before, after: view(l) });
   return view(l);

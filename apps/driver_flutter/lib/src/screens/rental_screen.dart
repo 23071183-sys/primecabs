@@ -28,7 +28,7 @@ class RentalListingsScreen extends ConsumerWidget {
         children: [
           Txt.small(
             'Customers in ${me?.homeCityName ?? 'your city'} book your car for whole days, with you driving. '
-            'You set the price per day and the km included. Bookings show up in Trips, already confirmed and paid in part.',
+            'You set a price per km and the minimum km a day. Bookings show up in Trips, already confirmed and paid in part.',
           ),
           ...listings.when(
             loading: () => [for (var i = 0; i < 2; i++) const Skeleton(height: 110, radius: 14)],
@@ -90,7 +90,7 @@ class _ListingCardState extends ConsumerState<_ListingCard> {
         Txt.small('${l.vehicleType} · ${l.seats} seats${l.registrationNo == null ? '' : ' · ${l.registrationNo}'}'),
         const SizedBox(height: 8),
         Txt.title('${inr(l.ratePerDay)} a day'),
-        Txt.small('${l.kmPerDay} km a day included · ${inr(l.extraKmRate)} per extra km'),
+        Txt.small('${inr(l.extraKmRate)} per km · at least ${l.kmPerDay} km a day'),
         if (l.pausedByAdmin && l.pauseReason != null) ...[
           const SizedBox(height: 8),
           PcBanner(tone: Tone.danger, body: l.pauseReason!),
@@ -114,16 +114,20 @@ class RentalListingFormScreen extends ConsumerStatefulWidget {
 }
 
 class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScreen> {
-  final _rate = TextEditingController(), _extra = TextEditingController(), _about = TextEditingController();
+  // The driver sets a price per km and the minimum km a day; the day price is worked out (km × price).
+  // Km beyond the minimum are charged at the same price per km.
+  final _perKm = TextEditingController(), _about = TextEditingController();
   String? _vehicleId;
   int _km = 250;
   bool _filled = false, _touched = false, _busy = false;
   String? _apiError;
 
+  static const _minDay = 50000; // ₹500 a day, as the API requires
+  static const _maxPerKm = 10000; // ₹100 a km
+
   @override
   void dispose() {
-    _rate.dispose();
-    _extra.dispose();
+    _perKm.dispose();
     _about.dispose();
     super.dispose();
   }
@@ -133,21 +137,20 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
   void _fill(RentalListing l) {
     _filled = true;
     _vehicleId = l.vehicleId;
-    _rate.text = _rupees(l.ratePerDay);
-    _extra.text = _rupees(l.extraKmRate);
+    _perKm.text = _rupees(l.extraKmRate);
     _about.text = l.description ?? '';
     _km = l.kmPerDay;
   }
 
   Future<void> _save() async {
     setState(() => _touched = true);
-    final rate = paiseFromInput(_rate.text), extra = paiseFromInput(_extra.text);
-    if (_vehicleId == null || rate == null || rate < 50000 || extra == null || extra <= 0 || extra > 10000) return;
+    final perKm = paiseFromInput(_perKm.text);
+    if (_vehicleId == null || perKm == null || perKm <= 0 || perKm > _maxPerKm || perKm * _km < _minDay) return;
     setState(() {
       _busy = true;
       _apiError = null;
     });
-    final body = {'ratePerDay': rate, 'kmPerDay': _km, 'extraKmRate': extra, 'description': _about.text.trim()};
+    final body = {'ratePerDay': perKm * _km, 'kmPerDay': _km, 'extraKmRate': perKm, 'description': _about.text.trim()};
     try {
       final api = ref.read(apiProvider);
       if (widget.listingId == null) {
@@ -178,11 +181,18 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
     final cars = me?.approvedVehicles.where((v) => editing != null ? v.id == editing.vehicleId : !listedIds.contains(v.id)).toList() ?? [];
     if (_vehicleId == null && cars.length == 1) _vehicleId = cars.first.id;
 
-    final rate = paiseFromInput(_rate.text), extra = paiseFromInput(_extra.text);
+    final perKm = paiseFromInput(_perKm.text);
+    final perKmOk = perKm != null && perKm > 0 && perKm <= _maxPerKm;
+    final day = perKmOk ? perKm * _km : null;
     final errors = {
       'car': _vehicleId == null ? 'Choose a car' : null,
-      'rate': rate == null || rate < 50000 ? 'Set at least ₹500 a day' : null,
-      'extra': extra == null || extra <= 0 ? 'Enter the price per extra km' : (extra > 10000 ? 'That’s more than ₹100 a km' : null),
+      'perKm': perKm == null || perKm <= 0
+          ? 'Enter your price per km'
+          : perKm > _maxPerKm
+              ? 'That’s more than ₹100 a km'
+              : day! < _minDay
+                  ? 'That makes ${inr(day)} a day. The lowest is ₹500: raise the price or the km.'
+                  : null,
     };
     String? show(String k) => _touched ? errors[k] : null;
 
@@ -202,34 +212,35 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
           else
             InfoRow('Car', editing.vehicleName),
           PcField(
-            label: 'Price per day',
-            controller: _rate,
+            label: 'Price per km',
+            controller: _perKm,
             prefix: '₹',
-            placeholder: '3000',
+            placeholder: '13',
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
-            error: show('rate'),
+            error: show('perKm'),
             hint: 'For the car and you driving. Mention below anything that isn\u2019t included, like tolls or parking.',
             onChanged: (_) => setState(() {}),
           ),
           PcStepper(
-            label: 'Km included per day',
+            label: 'Minimum km per day',
             value: _km,
             min: 50,
             max: 1000,
             step: 50,
             onChanged: (v) => setState(() => _km = v),
-            hint: 'The customer pays extra for km beyond this, straight to you.',
+            hint: 'Customers pay for at least this many km a day. Km beyond it are charged at your price per km, paid to you.',
           ),
-          PcField(
-            label: 'Price per extra km',
-            controller: _extra,
-            prefix: '₹',
-            placeholder: '14',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
-            error: show('extra'),
-            onChanged: (_) => setState(() {}),
+          PcCard(
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Txt.strong('Price per day'),
+                  Txt.small(perKmOk ? '$_km km × ${inr(perKm)}' : 'Worked out from your price per km', color: c.textSecondary),
+                ]),
+              ),
+              Txt.title(day == null ? '—' : inr(day)),
+            ]),
           ),
           PcField(
             label: 'About your car (optional)',
@@ -238,13 +249,14 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
             maxLength: 500,
             maxLines: 3,
           ),
-          if (rate != null && rate >= 50000)
+          if (day != null && day >= _minDay)
             PcCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Txt.label('Customers see'),
                 const SizedBox(height: 4),
-                InfoRow('1 day', inr(rate)),
-                InfoRow('3 days', inr(rate * 3)),
+                InfoRow('1 day', inr(day)),
+                InfoRow('3 days', inr(day * 3)),
+                InfoRow('Extra km', '${inr(perKm)}/km'),
                 Txt.small('PrimeCabs takes its usual commission from each booking. The customer pays part online when booking and the rest to you.', color: c.textSecondary),
               ]),
             ),

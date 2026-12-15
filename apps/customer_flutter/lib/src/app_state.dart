@@ -114,7 +114,7 @@ class TripPlaces {
   const TripPlaces({this.fromId, this.toId});
   final String? fromId, toId;
 
-  /// The Rental tab shows only once both places are chosen.
+  /// Both places chosen (a request needs both).
   bool get complete => fromId != null && toId != null;
 }
 
