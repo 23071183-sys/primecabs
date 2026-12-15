@@ -157,3 +157,9 @@ final rentalListingsProvider = FutureProvider<List<RentalListing>>((ref) async {
   final list = await ref.watch(apiProvider).get('/driver/rental-listings') as List;
   return list.map((e) => RentalListing.fromJson(e as Json)).toList();
 });
+
+/// Unread messages from the customer on a rental (for the badge on the trip screen).
+final unreadMessagesProvider = FutureProvider.autoDispose.family<int, String>((ref, id) async {
+  final j = await ref.watch(apiProvider).get('/driver/requests/$id/messages/unread') as Json;
+  return j['count'] as int;
+});

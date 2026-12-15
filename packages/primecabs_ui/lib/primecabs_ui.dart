@@ -4,3 +4,4 @@ library;
 export 'src/screen.dart';
 export 'src/theme.dart';
 export 'src/widgets.dart';
+export 'src/chat.dart';

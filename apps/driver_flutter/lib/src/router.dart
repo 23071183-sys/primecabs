@@ -5,6 +5,7 @@ import 'package:primecabs_core/primecabs_core.dart';
 
 import 'app_state.dart';
 import 'screens/account_screen.dart';
+import 'screens/chat_screen.dart';
 import 'screens/documents_screen.dart';
 import 'screens/earnings_screen.dart';
 import 'screens/home_screen.dart';
@@ -63,6 +64,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ]),
       GoRoute(path: '/ride/:id', builder: (_, s) => RideScreen(rideId: s.pathParameters['id']!)),
       GoRoute(path: '/request/:id', builder: (_, s) => DriverRequestScreen(requestId: s.pathParameters['id']!)),
+      GoRoute(path: '/request/:id/chat', builder: (_, s) => ChatScreen(requestId: s.pathParameters['id']!, customerName: s.extra as String?)),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => DriverShell(shell: shell),
         branches: [

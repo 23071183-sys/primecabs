@@ -8,6 +8,7 @@ import { priceBooking } from "../domain/fare.js";
 import { getSettings } from "../services/settings.js";
 import { badRequest, notFound, parse } from "../errors.js";
 import { requireUser } from "../plugins/auth.js";
+import { listMessages, messageInput, sendMessage, unreadMessages } from "../services/messages.js";
 import {
   addVehicle,
   getMyDriverProfile,
@@ -135,6 +136,14 @@ export async function driverRoutes(r: FastifyInstance) {
   });
 
   r.get("/requests/:id", async (req) => getDriverRequest(await requireUser(req, "driver"), parse(idParam, req.params).id));
+
+  // Rental chat with the customer
+  r.get("/requests/:id/messages", async (req) => listMessages("DRIVER", await requireUser(req, "driver"), parse(idParam, req.params).id));
+  r.get("/requests/:id/messages/unread", async (req) => unreadMessages("DRIVER", await requireUser(req, "driver"), parse(idParam, req.params).id));
+  r.post("/requests/:id/messages", async (req, reply) => {
+    const userId = await requireUser(req, "driver");
+    return reply.status(201).send(await sendMessage("DRIVER", userId, parse(idParam, req.params).id, parse(messageInput, req.body).body));
+  });
 
   r.post("/requests/:id/accept", async (req) => {
     const id = await requireUser(req, "driver");

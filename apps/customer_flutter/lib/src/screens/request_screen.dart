@@ -194,6 +194,10 @@ class _RequestScreenState extends ConsumerState<RequestScreen> {
               if (r.isListedCar && r.driver == null && !r.isCancelledOrExpired)
                 PcCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [InfoRow('Your car', r.listedCar!), if (r.listedCarDriver != null) InfoRow('Driver', r.listedCarDriver!)])),
               if (r.driver != null && (r.status == TripRequestStatus.accepted || r.status == TripRequestStatus.started)) _DriverCard(driver: r.driver!),
+              // Rentals have a chat with the driver, open until a few days after the trip.
+              if (r.type == TripRequestType.rental &&
+                  const [TripRequestStatus.accepted, TripRequestStatus.started, TripRequestStatus.completed].contains(r.status))
+                _ChatButton(requestId: r.id, driverName: r.driver?.name ?? r.listedCarDriver),
               RequestPriceCard(price: r.price, type: r.type, days: r.days, title: 'Price',
                   happened: r.status != TripRequestStatus.cancelled && r.status != TripRequestStatus.expired,
                   advanceLabel: switch (r.status) {
@@ -331,6 +335,31 @@ class _TripCard extends StatelessWidget {
         if (r.dropAddress != null) InfoRow('Drop', r.dropAddress!),
         if (r.notes != null) InfoRow('Note', r.notes!),
       ]),
+    );
+  }
+}
+
+class _ChatButton extends ConsumerWidget {
+  const _ChatButton({required this.requestId, this.driverName});
+  final String requestId;
+  final String? driverName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(unreadMessagesProvider(requestId)).value ?? 0;
+    final first = driverName?.split(' ').first ?? 'your driver';
+    return PcCard(
+      padding: EdgeInsets.zero,
+      child: ListRow(
+        icon: Icons.chat_bubble_outline,
+        title: 'Message $first',
+        subtitle: unread > 0 ? '$unread new message${unread == 1 ? '' : 's'}' : 'Pickup details, stops and plans',
+        trailing: unread > 0 ? Badge(label: Text('$unread'), backgroundColor: Brand.teal, textColor: Brand.navy) : const Icon(Icons.chevron_right),
+        onTap: () async {
+          await context.push('/request/$requestId/chat', extra: driverName);
+          ref.invalidate(unreadMessagesProvider(requestId));
+        },
+      ),
     );
   }
 }

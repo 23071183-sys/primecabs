@@ -6,6 +6,7 @@ import 'app_state.dart';
 import 'screens/account_screen.dart';
 import 'screens/book_screen.dart';
 import 'screens/bookings_screen.dart';
+import 'screens/chat_screen.dart';
 import 'screens/pay_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/request_screen.dart';
@@ -56,6 +57,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/pay/:id', builder: (_, s) => PayScreen(bookingId: s.pathParameters['id']!)),
       GoRoute(path: '/ticket/:id', builder: (_, s) => TicketScreen(bookingId: s.pathParameters['id']!)),
       GoRoute(path: '/request/:id', builder: (_, s) => RequestScreen(requestId: s.pathParameters['id']!)),
+      GoRoute(path: '/request/:id/chat', builder: (_, s) => ChatScreen(requestId: s.pathParameters['id']!, driverName: s.extra as String?)),
       GoRoute(
         path: '/request-seats',
         builder: (_, s) {

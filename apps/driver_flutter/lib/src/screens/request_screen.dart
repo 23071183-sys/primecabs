@@ -1,6 +1,7 @@
 // One trip request: accept it (first driver wins), then the customer, start and end codes, or cancel.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:primecabs_core/primecabs_core.dart';
 import 'package:primecabs_ui/primecabs_ui.dart';
 
@@ -184,6 +185,11 @@ class _DriverRequestScreenState extends ConsumerState<DriverRequestScreen> {
                 )
               else if (open)
                 const PcBanner(body: "You'll see the customer's name, phone and exact address after you accept."),
+              // Rentals have a chat with the customer, open until a few days after the trip.
+              if (r.mine &&
+                  r.type == TripRequestType.rental &&
+                  const [TripRequestStatus.accepted, TripRequestStatus.started, TripRequestStatus.completed].contains(r.status))
+                _ChatButton(requestId: r.id, customerName: r.customerName),
               if (r.status == TripRequestStatus.cancelled || r.status == TripRequestStatus.expired)
                 const PcBanner(tone: Tone.neutral, body: 'This trip did not happen. There is nothing to collect, and the customer got their money back.')
               else
@@ -220,6 +226,31 @@ class _DriverRequestScreenState extends ConsumerState<DriverRequestScreen> {
               if (r.mine && r.status == TripRequestStatus.accepted) const Txt.small('At pickup, ask the customer for their 4-digit pickup code. You can start up to 2 hours before pickup.'),
             ],
           );
+        },
+      ),
+    );
+  }
+}
+
+class _ChatButton extends ConsumerWidget {
+  const _ChatButton({required this.requestId, this.customerName});
+  final String requestId;
+  final String? customerName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(unreadMessagesProvider(requestId)).value ?? 0;
+    final first = customerName?.split(' ').first ?? 'the customer';
+    return PcCard(
+      padding: EdgeInsets.zero,
+      child: ListRow(
+        icon: Icons.chat_bubble_outline,
+        title: 'Message $first',
+        subtitle: unread > 0 ? '$unread new message${unread == 1 ? '' : 's'}' : 'Pickup details, stops and plans',
+        trailing: unread > 0 ? Badge(label: Text('$unread'), backgroundColor: Brand.teal, textColor: Brand.navy) : const Icon(Icons.chevron_right),
+        onTap: () async {
+          await context.push('/request/$requestId/chat', extra: customerName);
+          ref.invalidate(unreadMessagesProvider(requestId));
         },
       ),
     );

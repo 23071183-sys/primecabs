@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import { age, email, gender, personName, uuid } from "../domain/validators.js";
 import { notFound, parse } from "../errors.js";
 import { requireUser } from "../plugins/auth.js";
+import { listMessages, messageInput, sendMessage, unreadMessages } from "../services/messages.js";
 import {
   bookingInput,
   cancelBooking,
@@ -162,6 +163,14 @@ export async function customerRoutes(r: FastifyInstance) {
     const customerId = await requireUser(req, "customer");
     const body = parse(z.object({ orderId: z.string().min(1) }), req.body);
     return fakeRequestCheckout(parse(idParam, req.params).id, customerId, body.orderId);
+  });
+
+  // Rental chat with the driver
+  r.get("/requests/:id/messages", async (req) => listMessages("CUSTOMER", await requireUser(req, "customer"), parse(idParam, req.params).id));
+  r.get("/requests/:id/messages/unread", async (req) => unreadMessages("CUSTOMER", await requireUser(req, "customer"), parse(idParam, req.params).id));
+  r.post("/requests/:id/messages", async (req, reply) => {
+    const userId = await requireUser(req, "customer");
+    return reply.status(201).send(await sendMessage("CUSTOMER", userId, parse(idParam, req.params).id, parse(messageInput, req.body).body));
   });
 
   r.get("/requests/:id/cancel-preview", async (req) => requestCancelPreview(parse(idParam, req.params).id, await requireUser(req, "customer")));

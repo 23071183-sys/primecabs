@@ -171,3 +171,9 @@ final rentalCarsProvider = FutureProvider.autoDispose.family<List<RentalCar>, Re
   final j = await ref.watch(apiProvider).get('/rental-cars', query: {'cityId': q.cityId, 'departureAt': q.departureAt, 'days': q.days, 'travellers': q.travellers}) as Json;
   return (j['items'] as List).map((e) => RentalCar.fromJson(e as Json)).toList();
 });
+
+/// Unread messages from the driver on a rental (for the badge on the trip screen).
+final unreadMessagesProvider = FutureProvider.autoDispose.family<int, String>((ref, id) async {
+  final j = await ref.watch(apiProvider).get('/requests/$id/messages/unread') as Json;
+  return j['count'] as int;
+});

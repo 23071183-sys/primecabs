@@ -50,6 +50,7 @@ A request has a fixed price; the customer pays an advance (`requests.advancePerc
 | POST | /requests/:id/pay | Gateway order for the advance |
 | POST | /requests/:id/verify-payment | `{razorpayOrderId, razorpayPaymentId, razorpaySignature}` |
 | POST | /requests/:id/fake-checkout | Development only: `{orderId}` |
+| GET, POST | /requests/:id/messages | Rental chat with the driver (`GET` also marks their messages read; `/unread` gives the count). Only RENTAL requests with a driver, from booking until 3 days after the trip |
 | GET | /requests/:id/cancel-preview | |
 | POST | /requests/:id/cancel | `{reason?}`. Before a driver accepts: 100% back. After: refund tiers on the advance |
 
@@ -76,6 +77,7 @@ A request has a fixed price; the customer pays an advance (`requests.advancePerc
 | POST | /driver/requests/:id/cancel | `{reason}`. The customer gets the whole advance back |
 | GET | /driver/reference-fare?routeId&vehicleId&seatFare? | Admin reference fare and fare range (`fareRange: {min,max}` or null; a fare inside it goes live without review) for the route and vehicle type, and a per-seat breakdown at the proposed fare (customer pays, GST, PrimeCabs fee, driver keeps), from the same pricing code as bookings |
 | GET, POST | /driver/rental-listings | The driver's cars listed for rental: `ratePerDay`, `kmPerDay`, `extraKmRate` (paise), `description`, `active`. One listing per approved car, in the driver's home city |
+| GET, POST | /driver/requests/:id/messages | Rental chat with the customer (`GET` also marks their messages read; `/unread` gives the count). Open from booking until 3 days after the trip |
 | PUT | /driver/rental-listings/:id | Change the price, km or description, or pause (`active:false`). Bookings already made keep their price |
 
 ## Admin (admin token; role checked on every call)

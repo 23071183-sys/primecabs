@@ -674,6 +674,7 @@ model TripRequest {
 
   payments Payment[]
   refunds  Refund[]
+  messages RequestMessage[]
 
   @@index([status, expiresAt])
   @@index([status, paymentDueAt])
@@ -708,6 +709,21 @@ model RentalListing {
 
   @@index([cityId, active])
   @@map("rental_listings")
+}
+
+/// Chat between the customer and the driver of a rental (only RENTAL requests with a driver).
+model RequestMessage {
+  id         String      @id @default(uuid())
+  requestId  String
+  request    TripRequest @relation(fields: [requestId], references: [id])
+  senderType ActorType // CUSTOMER or DRIVER
+  senderId   String // the sender's user id
+  body       String
+  readAt     DateTime? // when the other side opened the chat
+  createdAt  DateTime    @default(now())
+
+  @@index([requestId, createdAt])
+  @@map("request_messages")
 }
 
 model TripOtp {
