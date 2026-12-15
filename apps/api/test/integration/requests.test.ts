@@ -64,7 +64,7 @@ async function paidRequest(input: RequestInput = carDrop()) {
 }
 
 describe("creating and paying", () => {
-  it("prices a Car Drop by km and opens it once the advance is paid", async () => {
+  it("prices a One-way Drop by km and opens it once the advance is paid", async () => {
     const c = await makeCustomer();
     const req = await createTripRequest(c.id, carDrop());
     expect(req.status).toBe("AWAITING_PAYMENT");
@@ -95,7 +95,7 @@ describe("creating and paying", () => {
 });
 
 describe("driver feed and accepting", () => {
-  it("Car Drop goes to drivers in both cities; Rental only to the start city", async () => {
+  it("One-way Drop goes to drivers in both cities; Rental only to the start city", async () => {
     const ngp = await driverIn(b.nagpur.id);
     const seo = await driverIn(b.seoni.id);
     const indore = await prisma.city.create({ data: { name: "Indore", state: "Madhya Pradesh", type: "HUB" } });

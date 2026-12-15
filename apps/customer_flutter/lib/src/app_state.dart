@@ -108,7 +108,7 @@ final vehicleTypesProvider = FutureProvider<List<VehicleType>>((ref) async {
   return list.map((e) => VehicleType.fromJson(e as Json)).toList();
 });
 
-// ---- Phase 2: places chosen on Shared Ride or Car Drop, shared by the tabs ----
+// ---- Phase 2: places chosen on Shared Ride or One-way Drop, shared by the tabs ----
 
 class TripPlaces {
   const TripPlaces({this.fromId, this.toId});
@@ -128,6 +128,18 @@ class TripPlacesNotifier extends Notifier<TripPlaces> {
 }
 
 final tripPlacesProvider = NotifierProvider<TripPlacesNotifier, TripPlaces>(TripPlacesNotifier.new);
+
+/// Pickup date and travellers handed from search results to the One-way Drop tab ("Book a full car").
+/// The form takes them once and clears this.
+typedef DropPrefill = ({String date, int travellers});
+
+class DropPrefillNotifier extends Notifier<DropPrefill?> {
+  @override
+  DropPrefill? build() => null;
+  void set(DropPrefill? v) => state = v;
+}
+
+final dropPrefillProvider = NotifierProvider<DropPrefillNotifier, DropPrefill?>(DropPrefillNotifier.new);
 
 /// "active" or "past" (past includes cancelled and expired).
 final requestsProvider = FutureProvider.family<List<TripRequestView>, String>((ref, tab) async {

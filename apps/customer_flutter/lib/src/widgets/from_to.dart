@@ -1,4 +1,4 @@
-// From and To on a white card (Shared Ride, Car Drop, Rental), and the city picker sheet.
+// From and To on a white card (Shared Ride, One-way Drop, Rental), and the city picker sheet.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:primecabs_core/primecabs_core.dart';

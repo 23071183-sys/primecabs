@@ -306,7 +306,7 @@ export async function driverEarnings(userId: string) {
       where: { ride: { driverId: driver.id }, status: { in: ["CONFIRMED", "COMPLETED"] } },
       select: { status: true, seats: true, driverEarning: true, ride: { select: { departureAt: true } } },
     }),
-    // Car requests (Car Drop, Rental, shared seats) the driver accepted. Their money is on the request, not on a booking.
+    // Car requests (One-way Drop, Rental, shared seats) the driver accepted. Their money is on the request, not on a booking.
     prisma.tripRequest.findMany({
       where: { acceptedDriverId: driver.id, status: { in: ["ACCEPTED", "STARTED", "COMPLETED"] } },
       select: { type: true, status: true, seats: true, driverEarning: true, departureAt: true, completedAt: true },

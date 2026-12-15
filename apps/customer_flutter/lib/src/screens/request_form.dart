@@ -1,4 +1,4 @@
-// Phase 2 request form: Car Drop (whole car, one way), Rental (whole car for days) and
+// Phase 2 request form: One-way Drop (whole car, one way), Rental (whole car for days) and
 // shared seats when no published ride suits. The price comes from the API as the form fills in.
 import 'dart:async';
 
@@ -54,6 +54,18 @@ class _RequestFormState extends ConsumerState<RequestForm> {
     for (final c in [_pickup, _drop, _destination]) {
       c.addListener(_requote);
     }
+    _takePrefill(ref.read(dropPrefillProvider));
+  }
+
+  /// One-way Drop opened from search results: use that day and number of travellers.
+  void _takePrefill(DropPrefill? p) {
+    if (p == null || widget.type != TripRequestType.fullCar) return;
+    _date = p.date;
+    _travellers = p.travellers;
+    _requote();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(dropPrefillProvider.notifier).set(null);
+    });
   }
 
   @override
@@ -193,6 +205,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
 
     // Requote when the places change on another tab.
     ref.listen(tripPlacesProvider, (_, _) => _requote());
+    ref.listen(dropPrefillProvider, (_, p) => setState(() => _takePrefill(p)));
     if (!_shared) defaultHubFrom(ref, cities);
 
     // Rental: fill the destination from the To town the first time (and when To changes, unless edited).

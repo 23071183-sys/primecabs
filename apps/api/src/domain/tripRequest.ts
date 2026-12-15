@@ -1,4 +1,4 @@
-// Phase 2 trip requests (Car Drop, Rental, shared-seat requests): price, advance, deadlines.
+// Phase 2 trip requests (One-way Drop, Rental, shared-seat requests): price, advance, deadlines.
 // Pure functions; the server is the only place request prices are calculated. See docs/phase2_plan.md.
 import { applyBp, toBp } from "./money.js";
 import { commissionRateBp, gstIncludedIn, type PlateType } from "./fare.js";

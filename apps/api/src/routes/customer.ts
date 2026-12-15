@@ -129,7 +129,7 @@ export async function customerRoutes(r: FastifyInstance) {
     return verifyPayment(customerId, body);
   });
 
-  // ---- Phase 2 trip requests (Car Drop, Rental, shared seats)
+  // ---- Phase 2 trip requests (One-way Drop, Rental, shared seats)
 
   r.post("/requests/quote", async (req) => {
     await requireUser(req, "customer");

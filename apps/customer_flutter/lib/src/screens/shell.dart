@@ -1,4 +1,4 @@
-// Bottom tabs: Shared Ride, Car Drop, Rental (only once From and To are chosen), Bookings, Account.
+// Bottom tabs: Shared Ride, One-way Drop, Rental (only once From and To are chosen), Bookings, Account.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -54,9 +54,15 @@ class _CustomerShellState extends ConsumerState<CustomerShell> {
         ? Badge(label: const Text('New'), backgroundColor: Brand.teal, textColor: Brand.onTeal, child: Icon(icon))
         : Icon(icon);
 
+    // Five tabs on a narrow phone: a slightly smaller label so "One-way Drop" stays on one line.
+    final narrow = MediaQuery.sizeOf(context).width / branches.length < 82;
+    final navTheme = NavigationBarTheme.of(context);
+
     return Scaffold(
       body: widget.shell,
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: NavigationBarTheme(
+        data: narrow ? navTheme.copyWith(labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, letterSpacing: -0.2))) : navTheme,
+        child: NavigationBar(
         selectedIndex: selected,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         onDestinationSelected: (i) {
@@ -66,12 +72,13 @@ class _CustomerShellState extends ConsumerState<CustomerShell> {
         },
         destinations: [
           const NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Shared Ride'),
-          const NavigationDestination(icon: Icon(Icons.directions_car_outlined), selectedIcon: Icon(Icons.directions_car), label: 'Car Drop'),
+          const NavigationDestination(icon: Icon(Icons.directions_car_outlined), selectedIcon: Icon(Icons.directions_car), label: 'One\u2011way\u00a0Drop'), // non-breaking, so it never splits over two lines
           if (showRental)
             NavigationDestination(icon: rentalIcon(Icons.luggage_outlined), selectedIcon: rentalIcon(Icons.luggage), label: 'Rental'),
           const NavigationDestination(icon: Icon(Icons.confirmation_number_outlined), selectedIcon: Icon(Icons.confirmation_number), label: 'Bookings'),
           const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Account'),
-        ],
+          ],
+        ),
       ),
     );
   }

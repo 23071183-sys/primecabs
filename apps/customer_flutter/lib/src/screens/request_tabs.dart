@@ -1,4 +1,4 @@
-// Car Drop and Rental bottom tabs, and the shared-seats request opened from search results.
+// One-way Drop and Rental bottom tabs, and the shared-seats request opened from search results.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:primecabs_core/primecabs_core.dart';
@@ -18,7 +18,7 @@ class CarDropScreen extends StatelessWidget {
   const CarDropScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: _bar('Car Drop', 'Whole car, one way, just for you'),
+        appBar: _bar('One-way Drop', 'The whole car, just for you'),
         body: const RequestForm(type: TripRequestType.fullCar),
       );
 }

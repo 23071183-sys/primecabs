@@ -20,7 +20,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
   @override
   Widget build(BuildContext context) {
     final list = ref.watch(bookingsProvider(_tab));
-    // Car Drop, Rental and seat requests sit above the bookings in each tab.
+    // One-way Drop, Rental and seat requests sit above the bookings in each tab.
     final requests = ref.watch(requestsProvider(_tab == 'upcoming' ? 'active' : 'past')).value ?? const <TripRequestView>[];
     final shown = switch (_tab) {
       'upcoming' => requests,

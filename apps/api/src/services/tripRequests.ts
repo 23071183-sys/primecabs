@@ -1,4 +1,4 @@
-// Phase 2 trip requests: a customer asks for a car (Car Drop, Rental or seats in a shared car),
+// Phase 2 trip requests: a customer asks for a car (One-way Drop, Rental or seats in a shared car),
 // pays an advance, and the first driver in a matching city who accepts gets the trip.
 // See docs/phase2_plan.md. Money in paise; prices are fixed when the request is created.
 import type { Prisma, TripRequest } from "@prisma/client";

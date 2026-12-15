@@ -37,6 +37,26 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         ]),
       );
 
+  /// The whole car instead of a seat: opens One-way Drop with this route, day and travellers filled in.
+  Widget _fullCar() => PcCard(
+        onTap: () {
+          ref.read(tripPlacesProvider.notifier).set(fromId: widget.fromCityId, toId: widget.toCityId);
+          ref.read(dropPrefillProvider.notifier).set((date: _date, travellers: widget.seats));
+          context.go('/car-drop');
+        },
+        child: Row(children: [
+          const Icon(Icons.directions_car_outlined, color: Brand.tealDark),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Txt.strong('Book a full car'),
+              Txt.small('The whole car, just for you, on this route and day. Pick the car and pickup time.'),
+            ]),
+          ),
+          const Icon(Icons.chevron_right),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final cities = ref.watch(citiesProvider).value ?? const <City>[];
@@ -69,6 +89,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                     body: r.routeExists ? 'Try another date, or request seats and drivers on this route can accept.' : 'PrimeCabs is adding routes from Nagpur. Check back soon.',
                   ),
                   if (r.routeExists) _requestSeats(none: true),
+                  if (r.routeExists) _fullCar(),
                 ];
               }
               final open = r.items.where((x) => x.available).length;
@@ -76,6 +97,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 Txt.small('$open of ${r.items.length} ride${r.items.length > 1 ? 's' : ''} can be booked${r.distanceKm == null ? '' : ' · ${r.distanceKm} km'}'),
                 for (final ride in r.items) _RideTile(ride: ride, seats: widget.seats, gstIncluded: config?.gstIncluded ?? true),
                 _requestSeats(none: false),
+                _fullCar(),
               ];
             },
           ),

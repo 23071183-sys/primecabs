@@ -1,4 +1,4 @@
-// Requests tab: open Car Drop, Rental and shared-seat requests for the driver's city
+// Requests tab: open One-way Drop, Rental and shared-seat requests for the driver's city
 // (first to accept gets the trip), and the requests this driver has accepted.
 import 'dart:async';
 
@@ -97,7 +97,7 @@ class RequestCard extends StatelessWidget {
     final r = request;
     final (label, tone) = requestStatus(r.status);
     final what = switch (r.type) {
-      TripRequestType.fullCar => 'Car Drop',
+      TripRequestType.fullCar => 'One-way Drop',
       TripRequestType.rental => 'Rental · ${r.days} day${r.days == 1 ? '' : 's'}',
       TripRequestType.sharedSeats => 'Shared · ${r.seats} seat${r.seats == 1 ? '' : 's'}',
     };

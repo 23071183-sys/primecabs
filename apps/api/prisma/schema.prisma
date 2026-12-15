@@ -140,7 +140,7 @@ enum OtpPurpose {
 /// Phase 2 trip requests (docs/phase2_plan.md).
 enum TripRequestType {
   SHARED_SEATS // seats in a car, open to other passengers; becomes a published ride when accepted
-  FULL_CAR // whole car, one way ("Car Drop")
+  FULL_CAR // whole car, one way ("One-way Drop")
   RENTAL // whole car for a multi-day trip from the start city
 }
 

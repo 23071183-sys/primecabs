@@ -24,7 +24,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   int _seats = 1;
   bool _touched = false;
 
-  // From and To are shared with Car Drop and Rental.
+  // From and To are shared with One-way Drop and Rental.
   String? get _fromId => ref.read(tripPlacesProvider).fromId;
   String? get _toId => ref.read(tripPlacesProvider).toId;
   void _search() {

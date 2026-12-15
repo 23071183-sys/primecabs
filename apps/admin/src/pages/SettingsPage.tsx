@@ -254,7 +254,7 @@ export function SettingsPage() {
 
           <Section
             title="Car requests: rules"
-            description="Car Drop and Rental (Phase 2). Customers pay this share online when they request; shared-seat requests are always paid in full. Drivers in the city see the request until it is accepted or the window ends; then the customer is refunded in full."
+            description="One-way Drop and Rental (Phase 2). Customers pay this share online when they request; shared-seat requests are always paid in full. Drivers in the city see the request until it is accepted or the window ends; then the customer is refunded in full."
             editable={editable}
             dirty={rulesDirty}
             saving={save.isPending}
@@ -273,7 +273,7 @@ export function SettingsPage() {
 
           <Section
             title="Car requests: rates"
-            description="Fixed prices per car type. Car Drop = route km × rate. Rental = days × minimum km a day × rate, plus the driver allowance a day; extra km are paid to the driver at the same rate. Car types not listed can't be requested."
+            description="Fixed prices per car type. One-way Drop = route km × rate. Rental = days × minimum km a day × rate, plus the driver allowance a day; extra km are paid to the driver at the same rate. Car types not listed can't be requested."
             editable={editable}
             dirty={ratesDirty}
             saving={save.isPending}
@@ -315,7 +315,7 @@ export function SettingsPage() {
                     </div>
                     {perKm != null && allowance != null && minKm > 0 && (
                       <p className="mt-2 text-xs text-ink-2">
-                        Example: 100 km Car Drop {inrFromPaise(100 * perKm)} · 1-day rental {inrFromPaise(minKm * perKm + allowance)}
+                        Example: 100 km One-way Drop {inrFromPaise(100 * perKm)} · 1-day rental {inrFromPaise(minKm * perKm + allowance)}
                         {gst.mode === "ADDED" ? " + GST" : ", GST included"}.
                       </p>
                     )}

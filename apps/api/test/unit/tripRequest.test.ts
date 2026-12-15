@@ -15,7 +15,7 @@ const rate = (code: string) => defaultSettings.requestRates.find((r) => r.vehicl
 const gst = defaultSettings.gst;
 
 describe("priceRequest", () => {
-  it("Car Drop: route km × the car type's rate, 20% advance", () => {
+  it("One-way Drop: route km × the car type's rate, 20% advance", () => {
     const p = priceRequest({ type: "FULL_CAR", routeKm: 130, rate: rate("SEDAN") }, gst, 20);
     expect(p.total).toBe(rupees(1560)); // 130 km × ₹12
     expect(p.kmAmount).toBe(rupees(1560));

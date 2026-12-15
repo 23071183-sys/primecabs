@@ -107,7 +107,7 @@ jobs:
             --title "PrimeCabs $TAG" \
             --notes "Android apps for PrimeCabs. Both use the hosted API.
 
-          - **PrimeCabs-Customer.apk**: for passengers. Book shared seats, Car Drop and Rental.
+          - **PrimeCabs-Customer.apk**: for passengers. Book shared seats, One-way Drop and Rental.
           - **PrimeCabs-Driver.apk**: for drivers. Publish rides and accept car requests.
 
           To install: download the APK on the phone, tap it, allow installs from this source when Android asks, then tap Install. Play Protect may warn about an unknown developer, because the app is not on the Play Store: tap Install anyway."

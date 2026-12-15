@@ -155,7 +155,7 @@ void main() {
 
     testWidgets('a card shows what the driver earns and what to collect', (tester) async {
       await tester.pumpWidget(_wrap(Scaffold(body: RequestCard(request: DriverRequest.fromJson(request())))));
-      expect(find.text('CAR DROP'), findsOneWidget);
+      expect(find.text('ONE-WAY DROP'), findsOneWidget);
       expect(find.text('₹1,337.14'), findsOneWidget);
       expect(find.text('Collect ₹1,248 on the trip'), findsOneWidget);
     });

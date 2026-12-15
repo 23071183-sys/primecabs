@@ -1,4 +1,4 @@
-// Phase 2 trip requests: Car Drop, Rental and shared seats that customers ask for and drivers accept.
+// Phase 2 trip requests: One-way Drop, Rental and shared seats that customers ask for and drivers accept.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Ban, Inbox, Search } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -35,10 +35,10 @@ export function RequestStatus({ status }: { status: TripRequestStatus }) {
   );
 }
 
-export const typeLabel: Record<TripRequestType, string> = { FULL_CAR: "Car Drop", RENTAL: "Rental", SHARED_SEATS: "Shared seats" };
+export const typeLabel: Record<TripRequestType, string> = { FULL_CAR: "One-way Drop", RENTAL: "Rental", SHARED_SEATS: "Shared seats" };
 
 const what = (r: TripRequest) =>
-  r.type === "RENTAL" ? `Rental · ${r.days} day${r.days === 1 ? "" : "s"}` : r.type === "SHARED_SEATS" ? `Shared · ${r.seats} seat${r.seats === 1 ? "" : "s"}` : "Car Drop";
+  r.type === "RENTAL" ? `Rental · ${r.days} day${r.days === 1 ? "" : "s"}` : r.type === "SHARED_SEATS" ? `Shared · ${r.seats} seat${r.seats === 1 ? "" : "s"}` : "One-way Drop";
 
 export function RequestsPage() {
   const [status, setStatus] = useState<Filter>("ALL");
@@ -61,7 +61,7 @@ export function RequestsPage() {
 
   return (
     <>
-      <PageHeader title="Car requests" description="Car Drop, Rental and shared-seat requests. Customers pay an advance; the first driver to accept gets the trip." />
+      <PageHeader title="Car requests" description="One-way Drop, Rental and shared-seat requests. Customers pay an advance; the first driver to accept gets the trip." />
       <Card padded={false}>
         <div className="flex flex-col gap-3 border-b border-line p-4 xl:flex-row xl:items-center xl:justify-between">
           <Tabs<Filter>
@@ -81,7 +81,7 @@ export function RequestsPage() {
             <div className="sm:w-44">
               <SelectInput label="Type" value={type} onChange={(e) => (setType(e.target.value as TripRequestType | ""), setPage(1))}>
                 <option value="">All types</option>
-                <option value="FULL_CAR">Car Drop</option>
+                <option value="FULL_CAR">One-way Drop</option>
                 <option value="RENTAL">Rental</option>
                 <option value="SHARED_SEATS">Shared seats</option>
               </SelectInput>

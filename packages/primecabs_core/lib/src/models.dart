@@ -523,7 +523,7 @@ class CancelPreview {
 
 // ---------------------------------------------------------------- Phase 2: trip requests
 
-/// Car Drop and Rental prices for one car type (paise).
+/// One-way Drop and Rental prices for one car type (paise).
 class RequestRate {
   RequestRate.fromJson(Json j)
       : vehicleTypeCode = j['vehicleTypeCode'] as String,
@@ -560,7 +560,7 @@ String requestTypeApi(TripRequestType t) => switch (t) {
 
 String requestTypeLabel(TripRequestType t) => switch (t) {
       TripRequestType.sharedSeats => 'Shared seats',
-      TripRequestType.fullCar => 'Car Drop',
+      TripRequestType.fullCar => 'One-way Drop',
       TripRequestType.rental => 'Rental',
     };
 

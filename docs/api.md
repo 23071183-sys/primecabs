@@ -37,8 +37,8 @@ Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and 
 | GET | /bookings/:id/cancel-preview | Refund % and amount if cancelled now |
 | POST | /bookings/:id/cancel | `{reason?}` |
 
-### Trip requests (Phase 2: Car Drop, Rental, shared seats)
-A request has a fixed price; the customer pays an advance (`requests.advancePercent`, default 20%; shared seats pay everything) and the first driver in a matching city to accept gets it. Car Drop and shared-seat requests go to drivers in the start **and** destination cities; Rental goes to the start city only. Status: `AWAITING_PAYMENT` (15 min to pay) → `OPEN` (drivers can accept until `expiresAt`) → `ACCEPTED` → `STARTED` → `COMPLETED`, or `CANCELLED` / `EXPIRED`. An `OPEN` request no driver accepts in time expires and the advance is refunded in full.
+### Trip requests (Phase 2: One-way Drop, Rental, shared seats)
+A request has a fixed price; the customer pays an advance (`requests.advancePercent`, default 20%; shared seats pay everything) and the first driver in a matching city to accept gets it. One-way Drop and shared-seat requests go to drivers in the start **and** destination cities; Rental goes to the start city only. Status: `AWAITING_PAYMENT` (15 min to pay) → `OPEN` (drivers can accept until `expiresAt`) → `ACCEPTED` → `STARTED` → `COMPLETED`, or `CANCELLED` / `EXPIRED`. An `OPEN` request no driver accepts in time expires and the advance is refunded in full.
 
 | Method | Path | Notes |
 |---|---|---|

@@ -34,7 +34,7 @@ export const settingSchemas = {
     maxPerHour: z.number().int().min(1).max(20),
   }),
   tripOtpMaxAttempts: z.number().int().min(1).max(10),
-  /** Phase 2 Car Drop and Rental prices per car type (paise). Car types not listed can't be requested. */
+  /** Phase 2 One-way Drop and Rental prices per car type (paise). Car types not listed can't be requested. */
   requestRates: z
     .array(
       z.object({
@@ -48,7 +48,7 @@ export const settingSchemas = {
     .refine((r) => new Set(r.map((x) => x.vehicleTypeCode)).size === r.length, "Each car type can appear only once"),
   /** Phase 2 trip request rules. */
   requests: z.object({
-    advancePercent: z.number().int().min(1).max(100), // paid online for Car Drop and Rental
+    advancePercent: z.number().int().min(1).max(100), // paid online for One-way Drop and Rental
     acceptWindowMinutes: z.number().int().min(5).max(24 * 60), // how long drivers have to accept
     minLeadMinutes: z.number().int().min(30).max(48 * 60), // requests close this long before pickup
     maxRentalDays: z.number().int().min(1).max(60),

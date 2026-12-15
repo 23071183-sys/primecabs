@@ -142,7 +142,7 @@ class _DriverRequestScreenState extends ConsumerState<DriverRequestScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Txt.label(switch (r.type) {
-                      TripRequestType.fullCar => 'Car Drop · whole car, one way',
+                      TripRequestType.fullCar => 'One-way Drop · whole car',
                       TripRequestType.rental => 'Rental · ${r.days} day${r.days == 1 ? '' : 's'}, back to ${r.from}',
                       TripRequestType.sharedSeats => 'Shared seats · other seats go on sale',
                     }),
