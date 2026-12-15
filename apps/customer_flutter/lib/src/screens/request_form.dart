@@ -228,6 +228,9 @@ class _RequestFormState extends ConsumerState<RequestForm> {
 
     final days = nextDays((config?.bookingHorizonDays ?? 30).clamp(1, 60));
     final timeLabel = time(istToUtc(_date, _time));
+    // Approximate journey time on the route, set by PrimeCabs per route (not for rentals: the car stays for days).
+    final route = _rental ? null : routes.where((x) => x.fromCityId == places.fromId && x.toCityId == places.toId).firstOrNull;
+    final arrival = route == null ? null : time(istToUtc(_date, _time).add(Duration(minutes: route.durationMinutes)));
 
     return PcScreen(
       footer: Btn(
@@ -272,6 +275,11 @@ class _RequestFormState extends ConsumerState<RequestForm> {
           ),
           const SizedBox(height: 8),
           ListRow(icon: Icons.schedule, title: 'Pickup time', subtitle: timeLabel, onTap: _pickTime),
+          if (route != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, top: 4),
+              child: Txt.small('Journey time about ${duration(route.durationMinutes)} · arrives around $arrival'),
+            ),
         ]),
         if (_rental)
           PcStepper(

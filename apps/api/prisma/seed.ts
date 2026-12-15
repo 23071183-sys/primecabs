@@ -4,6 +4,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { journeyMinutes } from "../src/domain/route.js";
 import { defaultSettings, settingKeys } from "../src/domain/settings.js";
 
 // Locally, settings come from apps/api/.env; on Render they are environment variables.
@@ -71,8 +72,8 @@ async function places() {
   await point(chhindwara.id, "Chhindwara Railway Station", "RAILWAY");
 
   const routes = [
-    { a: nagpur.id, b: seoni.id, km: 130, minutes: 165 },
-    { a: nagpur.id, b: chhindwara.id, km: 125, minutes: 165 },
+    { a: nagpur.id, b: seoni.id, km: 130 },
+    { a: nagpur.id, b: chhindwara.id, km: 125 },
   ];
   const types = await prisma.vehicleType.findMany();
   const reference: Record<string, number> = { HATCHBACK: 450, SEDAN: 500, SUV: 550, ERTIGA_7S: 550, TEMPO_TRAVELLER: 400, URBANIA: 450 };
@@ -81,7 +82,7 @@ async function places() {
     for (const [from, to] of [[r.a, r.b], [r.b, r.a]] as const) {
       const route = await prisma.route.upsert({
         where: { fromCityId_toCityId: { fromCityId: from, toCityId: to } },
-        create: { fromCityId: from, toCityId: to, distanceKm: r.km, durationMinutes: r.minutes },
+        create: { fromCityId: from, toCityId: to, distanceKm: r.km, durationMinutes: journeyMinutes(r.km) },
         update: {},
       });
       for (const t of types) {

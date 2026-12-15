@@ -125,7 +125,9 @@ class RequestCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Txt.small('${dateTime(r.departureAt)}${r.vehicleType == null ? '' : ' · ${r.vehicleType}'}${r.distanceKm == null ? '' : ' · ${r.distanceKm} km'}'),
+                    Txt.small('${dateTime(r.departureAt)}${r.vehicleType == null ? '' : ' · ${r.vehicleType}'}'),
+                    if (r.distanceKm != null)
+                      Txt.small('${r.distanceKm} km${r.durationMinutes == null || r.type == TripRequestType.rental ? '' : ' · about ${duration(r.durationMinutes!)}'}'),
                   ],
                 ),
               ),

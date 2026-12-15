@@ -252,6 +252,8 @@ export interface Route {
   toCityId: string;
   distanceKm: number;
   durationMinutes: number;
+  /** GOOGLE: Google Maps driving time. SPEED: distance at 80 km/h (no Maps key, or Google couldn't route it). */
+  durationSource: "GOOGLE" | "SPEED";
   active: boolean;
   fromCity: City;
   toCity: City;

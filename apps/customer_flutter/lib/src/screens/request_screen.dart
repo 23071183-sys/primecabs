@@ -318,6 +318,8 @@ class _TripCard extends StatelessWidget {
         Txt.small('Pickup ${dateTime(r.departureAt)}${r.days == null ? '' : ' · ${r.days} day${r.days == 1 ? '' : 's'}'}'),
         const SizedBox(height: 8),
         if (r.vehicleType != null) InfoRow('Car', r.vehicleType!),
+        if (r.durationMinutes != null && r.type != TripRequestType.rental)
+          InfoRow('Journey time', 'About ${duration(r.durationMinutes!)}${r.distanceKm == null ? '' : ' · ${r.distanceKm} km'}'),
         InfoRow(r.type == TripRequestType.sharedSeats ? 'Seats' : 'Travellers', '${r.type == TripRequestType.sharedSeats ? r.seats : r.travellers}'),
         InfoRow('Pickup', r.pickupAddress),
         if (r.dropAddress != null) InfoRow('Drop', r.dropAddress!),

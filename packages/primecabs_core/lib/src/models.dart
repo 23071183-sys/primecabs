@@ -586,8 +586,12 @@ class RequestPrice {
 class RequestQuote {
   RequestQuote.fromJson(Json j)
       : distanceKm = j['distanceKm'] as int?,
+        durationMinutes = j['durationMinutes'] as int?,
         price = RequestPrice.fromJson(j);
   final int? distanceKm;
+
+  /// Approximate journey time on the route; null for a rental to a place off the route list.
+  final int? durationMinutes;
   final RequestPrice price;
 }
 
@@ -611,6 +615,8 @@ class TripRequestView {
         status = _enum(TripRequestStatus.values, j['status'] as String),
         from = (j['from'] as Json)['name'] as String,
         destination = j['destination'] as String,
+        distanceKm = j['distanceKm'] as int?,
+        durationMinutes = j['durationMinutes'] as int?,
         pickupAddress = j['pickupAddress'] as String,
         dropAddress = j['dropAddress'] as String?,
         departureAt = DateTime.parse(j['departureAt'] as String),
@@ -633,6 +639,7 @@ class TripRequestView {
   final String? dropAddress, vehicleType, notes, startCode, endCode, cancelReason;
   final DateTime departureAt;
   final int? days;
+  final int? distanceKm, durationMinutes; // the route's distance and approximate journey time
   final int travellers, seats;
   final RequestPrice price;
   final DateTime? paymentDueAt, expiresAt;
@@ -673,6 +680,7 @@ class DriverRequest {
         from = (j['from'] as Json)['name'] as String,
         destination = j['destination'] as String,
         distanceKm = j['distanceKm'] as int?,
+        durationMinutes = j['durationMinutes'] as int?,
         pickupArea = j['pickupArea'] as String,
         pickupAddress = j['pickupAddress'] as String?,
         dropAddress = j['dropAddress'] as String?,
@@ -698,6 +706,7 @@ class DriverRequest {
   final TripRequestType type;
   final TripRequestStatus status;
   final int? distanceKm, days, extraKmRate, commission, driverEarning;
+  final int? durationMinutes; // approximate journey time on the route
   final String? pickupAddress, dropAddress, vehicleType, notes, customerName, customerPhone, rideId;
   final DateTime departureAt;
   final DateTime? expiresAt;

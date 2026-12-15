@@ -31,6 +31,20 @@ export function PlacesPage() {
   const cities = useQuery({ queryKey: ["cities"], queryFn: () => api<City[]>("/admin/cities") });
   const routes = useQuery({ queryKey: ["routes"], queryFn: () => api<Route[]>("/admin/routes") });
   const types = useQuery({ queryKey: ["vehicle-types"], queryFn: () => api<VehicleType[]>("/admin/vehicle-types") });
+  const qc = useQueryClient();
+  const toast = useToast();
+  const refreshTimes = useMutation({
+    mutationFn: () => api<{ routes: number; fromGoogle: number; changed: number; googleConfigured: boolean }>("/admin/routes/journey-times", { method: "POST" }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["routes"] });
+      toast(
+        !r.googleConfigured
+          ? "Google Maps isn't set up yet, so times use 80 km/h"
+          : `${r.fromGoogle} of ${r.routes} routes timed by Google Maps${r.changed ? `, ${r.changed} updated` : ", nothing changed"}`,
+      );
+    },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
 
   const [cityModal, setCityModal] = useState<City | "new" | null>(null);
   const [pointModal, setPointModal] = useState<{ city: City; point?: PickupPoint } | null>(null);
@@ -121,9 +135,18 @@ export function PlacesPage() {
       )}
 
       <Card className="mt-6" padded={false}>
-        <div className="px-5 pt-5">
-          <CardTitle>Routes and reference fares</CardTitle>
-          <p className="-mt-2 mb-4 text-sm text-ink-2">The reference fare per seat is shown next to a driver's proposed fare when you review rides.</p>
+        <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+          <div>
+            <CardTitle>Routes and reference fares</CardTitle>
+            <p className="-mt-2 mb-4 max-w-3xl text-sm text-ink-2">
+              The reference fare per seat is shown next to a driver's proposed fare when you review rides. Journey time is Google Maps' driving time; when Google can't answer, it's the distance at 80 km/h.
+            </p>
+          </div>
+          {edit && (
+            <Button size="sm" loading={refreshTimes.isPending} onClick={() => refreshTimes.mutate()}>
+              Update journey times
+            </Button>
+          )}
         </div>
         {!routes.data || !types.data ? (
           <div className="space-y-2 px-5 pb-5">
@@ -159,6 +182,7 @@ export function PlacesPage() {
                   <Td className="text-right tabular text-ink-2">{r.distanceKm} km</Td>
                   <Td className="text-right tabular text-ink-2">
                     {Math.floor(r.durationMinutes / 60)}h {String(r.durationMinutes % 60).padStart(2, "0")}m
+                    <span className="block text-[11px] text-ink-3">{r.durationSource === "GOOGLE" ? "Google Maps" : "at 80 km/h"}</span>
                   </Td>
                   {types.data.filter((t) => t.active).map((t) => (
                     <Td key={t.id} className="text-right tabular text-ink-2">
@@ -324,6 +348,11 @@ function PointModal({ city, point, onClose }: { city: City; point?: PickupPoint;
   );
 }
 
+/** The API's fallback when Google Maps can't answer: distance at 80 km/h, to the nearest 5 minutes (at least 10). */
+const AVERAGE_SPEED_KMH = 80;
+const journeyMinutes = (km: number) => Math.max(10, Math.round((km * 60) / AVERAGE_SPEED_KMH / 5) * 5);
+const hoursMinutes = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+
 function RouteModal({ route, cities, types, onClose }: { route: Route | null; cities: City[]; types: VehicleType[]; onClose: () => void }) {
   const qc = useQueryClient();
   const save = useSave();
@@ -332,8 +361,6 @@ function RouteModal({ route, cities, types, onClose }: { route: Route | null; ci
     fromCityId: route?.fromCityId ?? cities.find((c) => c.type === "HUB")?.id ?? "",
     toCityId: route?.toCityId ?? cities.find((c) => c.type === "SPOKE")?.id ?? "",
     distanceKm: String(route?.distanceKm ?? ""),
-    hours: String(route ? Math.floor(route.durationMinutes / 60) : 3),
-    minutes: String(route ? route.durationMinutes % 60 : 0),
     active: route?.active ?? true,
   });
   const [fares, setFares] = useState<Record<string, string>>(() =>
@@ -345,8 +372,7 @@ function RouteModal({ route, cities, types, onClose }: { route: Route | null; ci
     e.preventDefault();
     setError(null);
     try {
-      const durationMinutes = Number(f.hours) * 60 + Number(f.minutes);
-      const base = { distanceKm: Number(f.distanceKm), durationMinutes, active: f.active };
+      const base = { distanceKm: Number(f.distanceKm), active: f.active };
       let routeIds: string[];
       if (route) {
         await save.mutateAsync({ method: "PUT", path: `/admin/routes/${route.id}`, body: base });
@@ -405,8 +431,21 @@ function RouteModal({ route, cities, types, onClose }: { route: Route | null; ci
         )}
         <div className="grid grid-cols-3 gap-3">
           <TextInput label="Distance" suffix="km" inputMode="numeric" value={f.distanceKm} onChange={(e) => setF({ ...f, distanceKm: e.target.value.replace(/\D/g, "") })} required />
-          <TextInput label="Travel time" suffix="hours" inputMode="numeric" value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value.replace(/\D/g, "") })} />
-          <TextInput label="and minutes" suffix="min" inputMode="numeric" value={f.minutes} onChange={(e) => setF({ ...f, minutes: e.target.value.replace(/\D/g, "").slice(0, 2) })} />
+          <div className="col-span-2">
+            <p className="mb-1.5 text-[13px] font-medium text-ink-2">Journey time</p>
+            <p className="flex min-h-10 flex-wrap items-center gap-x-2 text-[15px] text-ink">
+              {route && Number(f.distanceKm) === route.distanceKm
+                ? `About ${hoursMinutes(route.durationMinutes)}`
+                : Number(f.distanceKm) > 0
+                  ? `About ${hoursMinutes(journeyMinutes(Number(f.distanceKm)))}`
+                  : "—"}
+              <span className="text-[13px] text-ink-3">
+                {route && Number(f.distanceKm) === route.distanceKm && route.durationSource === "GOOGLE"
+                  ? "from Google Maps; refreshed when you save"
+                  : `at ${AVERAGE_SPEED_KMH} km/h; Google Maps' time is used when you save, if available`}
+              </span>
+            </p>
+          </div>
         </div>
         <div>
           <p className="mb-2 text-[13px] font-medium text-ink-2">Reference fare per seat{route ? "" : " (both directions)"}</p>

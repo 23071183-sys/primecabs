@@ -155,7 +155,7 @@ class _DriverRequestScreenState extends ConsumerState<DriverRequestScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Txt.small('Pickup ${dateTime(r.departureAt)}${r.distanceKm == null ? '' : ' · ${r.distanceKm} km'}'),
+                    Txt.small('Pickup ${dateTime(r.departureAt)}${r.distanceKm == null ? '' : ' · ${r.distanceKm} km'}${r.durationMinutes == null || r.type == TripRequestType.rental ? '' : ' · about ${duration(r.durationMinutes!)}'}'),
                     const SizedBox(height: 8),
                     if (r.vehicleType != null) InfoRow('Car type', r.vehicleType!),
                     InfoRow(r.type == TripRequestType.sharedSeats ? 'Seats' : 'Travellers', '${r.type == TripRequestType.sharedSeats ? r.seats : r.travellers}'),

@@ -131,6 +131,7 @@ export async function quoteRequest(input: RequestInput) {
     from: { id: r.from.id, name: r.from.name },
     to: r.to && { id: r.to.id, name: r.to.name },
     distanceKm: r.route?.distanceKm ?? null,
+    durationMinutes: r.route?.durationMinutes ?? null, // approximate journey time from the route
     vehicleType: r.vehicleType && { id: r.vehicleType.id, name: r.vehicleType.name },
     ...r.price,
     acceptWindowMinutes: settings.requests.acceptWindowMinutes,
@@ -307,6 +308,7 @@ export async function confirmRequestPayment(args: {
 const customerInclude = {
   fromCity: true,
   toCity: true,
+  route: true,
   vehicleType: true,
   acceptedDriver: { include: { user: { select: { name: true, phone: true } } } },
   acceptedVehicle: { include: { vehicleType: true } },
@@ -324,6 +326,8 @@ function customerView(r: CustomerRow) {
     from: { id: r.fromCity.id, name: r.fromCity.name },
     to: r.toCity && { id: r.toCity.id, name: r.toCity.name },
     destination: r.destination,
+    distanceKm: r.route?.distanceKm ?? null,
+    durationMinutes: r.route?.durationMinutes ?? null,
     pickupAddress: r.pickupAddress,
     dropAddress: r.dropAddress,
     departureAt: r.departureAt,
@@ -576,6 +580,7 @@ function driverView(r: DriverRow, d: ApprovedDriver, settings: Settings, mine: b
     to: r.toCity && { id: r.toCity.id, name: r.toCity.name },
     destination: r.destination,
     distanceKm: r.route?.distanceKm ?? null,
+    durationMinutes: r.route?.durationMinutes ?? null, // approximate journey time from the route
     pickupArea: mine ? r.pickupAddress : r.fromCity.name,
     pickupAddress: mine ? r.pickupAddress : null,
     dropAddress: mine ? r.dropAddress : null,

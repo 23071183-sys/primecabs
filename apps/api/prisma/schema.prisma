@@ -371,6 +371,7 @@ model Route {
   toCity          City     @relation("RouteTo", fields: [toCityId], references: [id])
   distanceKm      Int
   durationMinutes Int
+  durationSource  String   @default("SPEED") // GOOGLE (Google Maps driving time) or SPEED (distance at 80 km/h)
   active          Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

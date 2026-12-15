@@ -51,6 +51,9 @@ services:
         value: fake
       - key: PAYMENT_PROVIDER
         value: fake
+      # Google Maps Routes API key for each route's journey time. Optional: without it, times use 80 km/h.
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

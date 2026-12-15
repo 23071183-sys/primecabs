@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import { mapsConfigured } from "../adapters/maps.js";
 import { settingKeys } from "../domain/settings.js";
 import { email, personName, uuid } from "../domain/validators.js";
 import { badRequest, conflict, forbidden, notFound, parse } from "../errors.js";
@@ -9,6 +10,7 @@ import { can, permissionsFor, requireAdmin, type AdminContext } from "../plugins
 import { audit } from "../services/audit.js";
 import { hashPassword } from "../services/auth.js";
 import { cancelBooking } from "../services/bookings.js";
+import { estimateJourney } from "../services/journeyTimes.js";
 import {
   adminApproveDriver,
   adminDocumentUrl,
@@ -434,8 +436,7 @@ export async function adminRoutes(r: FastifyInstance) {
   const routeInput = z.object({
     fromCityId: uuid,
     toCityId: uuid,
-    distanceKm: z.number().int().min(1).max(2000),
-    durationMinutes: z.number().int().min(10).max(48 * 60),
+    distanceKm: z.number().int().min(1).max(2000), // journey time is worked out from this (journeyMinutes)
     active: z.boolean().default(true),
     createReverse: z.boolean().default(true),
   });
@@ -445,14 +446,23 @@ export async function adminRoutes(r: FastifyInstance) {
     return prisma.route.findMany({ include: { fromCity: true, toCity: true, fares: { include: { vehicleType: true } } }, orderBy: { createdAt: "asc" } });
   });
 
+  /** Upcoming rides on a route follow its journey time. */
+  const syncArrivals = (routeId: string, minutes: number) =>
+    prisma.$executeRaw`UPDATE "rides" SET "arrivalAt" = "departureAt" + make_interval(mins => ${minutes}::int)
+      WHERE "routeId" = ${routeId} AND "departureAt" > NOW() AND "status" IN ('PENDING_APPROVAL', 'OPEN', 'FULL')`;
+
   r.post("/routes", async (req, reply) => {
     const a = await requireAdmin(req, "config.write");
     const { createReverse, ...body } = parse(routeInput, req.body);
     if (body.fromCityId === body.toCityId) throw badRequest("SAME_CITY", "From and To must be different cities");
+    const [from, to] = await Promise.all([prisma.city.findUnique({ where: { id: body.fromCityId } }), prisma.city.findUnique({ where: { id: body.toCityId } })]);
+    if (!from || !to) throw notFound("City");
+    // Journey time each way: Google Maps when available, otherwise 80 km/h.
+    const [there, back] = await Promise.all([estimateJourney(from, to, body.distanceKm), createReverse ? estimateJourney(to, from, body.distanceKm) : null]);
     const created = await prisma.$transaction(async (tx) => {
-      const out = [await tx.route.create({ data: body })];
-      if (createReverse) {
-        const rev = { ...body, fromCityId: body.toCityId, toCityId: body.fromCityId };
+      const out = [await tx.route.create({ data: { ...body, ...there } })];
+      if (back) {
+        const rev = { ...body, ...back, fromCityId: body.toCityId, toCityId: body.fromCityId };
         const exists = await tx.route.findUnique({ where: { fromCityId_toCityId: { fromCityId: rev.fromCityId, toCityId: rev.toCityId } } });
         if (!exists) out.push(await tx.route.create({ data: rev }));
       }
@@ -466,11 +476,34 @@ export async function adminRoutes(r: FastifyInstance) {
 
   r.put("/routes/:id", async (req) => {
     const a = await requireAdmin(req, "config.write");
-    const before = await prisma.route.findUnique({ where: { id: id(req) } });
+    const before = await prisma.route.findUnique({ where: { id: id(req) }, include: { fromCity: true, toCity: true } });
     if (!before) throw notFound("Route");
-    const route = await prisma.route.update({ where: { id: before.id }, data: parse(routeInput.pick({ distanceKm: true, durationMinutes: true, active: true }).partial(), req.body) });
-    await audit({ actorType: "ADMIN", actorId: a.id, action: "route.updated", entity: "route", entityId: route.id, before, after: route, ip: req.ip });
+    const body = parse(routeInput.pick({ distanceKm: true, active: true }).partial(), req.body);
+    // Saving refreshes the journey time (Google Maps, or 80 km/h).
+    const time = await estimateJourney(before.fromCity, before.toCity, body.distanceKm ?? before.distanceKm);
+    const route = await prisma.route.update({ where: { id: before.id }, data: { ...body, ...time } });
+    if (route.durationMinutes !== before.durationMinutes) await syncArrivals(route.id, route.durationMinutes);
+    const { fromCity: _f, toCity: _t, ...old } = before;
+    await audit({ actorType: "ADMIN", actorId: a.id, action: "route.updated", entity: "route", entityId: route.id, before: old, after: route, ip: req.ip });
     return route;
+  });
+
+  /** Re-estimates every route's journey time from Google Maps (or 80 km/h without it). */
+  r.post("/routes/journey-times", async (req) => {
+    const a = await requireAdmin(req, "config.write");
+    const routes = await prisma.route.findMany({ include: { fromCity: true, toCity: true } });
+    let google = 0;
+    let changed = 0;
+    for (const x of routes) {
+      const time = await estimateJourney(x.fromCity, x.toCity, x.distanceKm);
+      if (time.durationSource === "GOOGLE") google++;
+      if (time.durationMinutes === x.durationMinutes && time.durationSource === x.durationSource) continue;
+      changed++;
+      const after = await prisma.route.update({ where: { id: x.id }, data: time });
+      if (after.durationMinutes !== x.durationMinutes) await syncArrivals(x.id, after.durationMinutes);
+      await audit({ actorType: "ADMIN", actorId: a.id, action: "route.updated", entity: "route", entityId: x.id, before: { durationMinutes: x.durationMinutes, durationSource: x.durationSource }, after: time, ip: req.ip });
+    }
+    return { routes: routes.length, fromGoogle: google, changed, googleConfigured: mapsConfigured() };
   });
 
   r.put("/route-fares", async (req) => {
