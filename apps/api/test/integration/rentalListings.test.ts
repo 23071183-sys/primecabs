@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fakeCheckoutSuccess } from "../../src/adapters/payments.js";
 import { prisma } from "../../src/db.js";
 import { adminPauseListing, createListing, searchListings, updateListing } from "../../src/services/rentalListings.js";
+import { istYmd } from "../../src/domain/time.js";
 import {
   cancelTripRequest,
   createRequestPaymentOrder,
@@ -109,6 +110,27 @@ describe("rental listings", () => {
     expect(await updateListing(d.user.id, listing.id, { kmPerDay: 300 })).toMatchObject({ ratePerDay: 360_000 });
     expect(await updateListing(d.user.id, listing.id, { active: false })).toMatchObject({ ratePerDay: 360_000 });
     await expect(updateListing(d.user.id, listing.id, { kmPerDay: 50, extraKmRate: 900 })).rejects.toMatchObject({ code: "RATE_TOO_LOW" });
+  });
+
+  it("shows and books the car only on the driver's hosting dates", async () => {
+    const { d, listing } = await host();
+    // Hosting days 5 to 7 from now (IST), pickup at 9:00 AM IST.
+    const from = istYmd(new Date(), 5), until = istYmd(new Date(), 7);
+    expect(await updateListing(d.user.id, listing.id, { availableFrom: from, availableUntil: until })).toMatchObject({ availableFrom: from, availableUntil: until });
+    const at = (ymd: string) => new Date(`${ymd}T09:00:00+05:30`);
+    const search = (ymd: string, days: number) => searchListings({ cityId: b.nagpur.id, departureAt: at(ymd), days, travellers: 2 });
+    expect(await search(from, 3)).toHaveLength(1); // days 5, 6, 7
+    expect(await search(from, 4)).toHaveLength(0); // day 8 isn't hosted
+    expect(await search(istYmd(new Date(), 4), 2)).toHaveLength(0); // day 4 isn't hosted
+    const c = await makeCustomer();
+    await expect(createTripRequest(c.id, rental(listing.id, at(until), 2))).rejects.toMatchObject({ code: "CAR_NOT_AVAILABLE" });
+    expect((await book(listing.id, at(istYmd(new Date(), 6)), 2)).outcome).toBe("OPENED");
+
+    await expect(updateListing(d.user.id, listing.id, { availableFrom: until, availableUntil: from })).rejects.toMatchObject({ code: "DATES_REVERSED" });
+    await expect(updateListing(d.user.id, listing.id, { availableFrom: from, availableUntil: null })).rejects.toMatchObject({ code: "DATES_INCOMPLETE" });
+    await expect(updateListing(d.user.id, listing.id, { availableFrom: istYmd(new Date(), -5), availableUntil: istYmd(new Date(), -1) })).rejects.toMatchObject({ code: "DATES_PAST" });
+    // Clearing the dates opens it on any date again.
+    expect(await updateListing(d.user.id, listing.id, { availableFrom: null, availableUntil: null })).toMatchObject({ availableFrom: null, availableUntil: null });
   });
 
   it("allows one listing per car, for the driver's own approved car", async () => {

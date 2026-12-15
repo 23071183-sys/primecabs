@@ -5,8 +5,8 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { priceRequest } from "../domain/tripRequest.js";
-import { addMinutes } from "../domain/time.js";
-import { rupeesToPaise, uuid } from "../domain/validators.js";
+import { addMinutes, istYmd } from "../domain/time.js";
+import { isoDate, rupeesToPaise, uuid } from "../domain/validators.js";
 import { badRequest, conflict, forbidden, notFound } from "../errors.js";
 import { audit } from "./audit.js";
 import { getSettings } from "./settings.js";
@@ -19,9 +19,34 @@ export const listingInput = z.object({
   kmPerDay: z.number().int().min(50, "Include at least 50 km a day").max(1000),
   extraKmRate: rupeesToPaise.min(100, "Enter your price per km").max(10_000, "That's more than ₹100 a km"),
   description: z.string().trim().max(500).optional(),
+  // Hosting dates, IST days "YYYY-MM-DD", both included. Send both, or null for any date.
+  availableFrom: isoDate.nullable().optional(),
+  availableUntil: isoDate.nullable().optional(),
   active: z.boolean().default(true),
 });
 export const listingUpdate = listingInput.omit({ vehicleId: true }).partial();
+
+const dbDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
+const ymdOf = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+/** Checks the hosting dates and turns them into what the database stores. */
+function hostingDates(from: string | null | undefined, until: string | null | undefined) {
+  if (from === undefined && until === undefined) return {};
+  if (!from || !until) {
+    if (from || until) throw badRequest("DATES_INCOMPLETE", "Choose both the first and the last day you host");
+    return { availableFrom: null, availableUntil: null };
+  }
+  if (until < from) throw badRequest("DATES_REVERSED", "The last day is before the first day");
+  if (until < istYmd(new Date())) throw badRequest("DATES_PAST", "Those dates are over. Choose dates from today.");
+  if (until > istYmd(new Date(), 366)) throw badRequest("DATES_TOO_FAR", "Choose dates within the next year");
+  return { availableFrom: dbDate(from), availableUntil: dbDate(until) };
+}
+
+/** Is the car hosted on every day of the rental (IST days)? */
+export function hostedFor(l: { availableFrom: Date | null; availableUntil: Date | null }, departureAt: Date, days: number) {
+  if (!l.availableFrom || !l.availableUntil) return true;
+  return ymdOf(l.availableFrom)! <= istYmd(departureAt) && istYmd(departureAt, days - 1) <= ymdOf(l.availableUntil)!;
+}
 
 const MIN_DAY = 50_000; // ₹500
 
@@ -54,6 +79,8 @@ function view(l: Row) {
     kmPerDay: l.kmPerDay,
     extraKmRate: l.extraKmRate,
     description: l.description,
+    availableFrom: ymdOf(l.availableFrom),
+    availableUntil: ymdOf(l.availableUntil),
     active: l.active,
     pausedByAdmin: l.pausedByAdmin,
     pauseReason: l.pauseReason,
@@ -86,7 +113,11 @@ export async function createListing(userId: string, input: z.infer<typeof listin
   const exists = await prisma.rentalListing.findUnique({ where: { vehicleId: vehicle.id } });
   if (exists) throw conflict("ALREADY_LISTED", "This car is already listed. Edit its listing instead.");
   const ratePerDay = dayPrice(input.kmPerDay, input.extraKmRate);
-  const l = await prisma.rentalListing.create({ data: { ...input, ratePerDay, description: input.description || null, driverId: d.id, cityId: d.homeCityId }, include });
+  const { availableFrom, availableUntil, ...rest } = input;
+  const l = await prisma.rentalListing.create({
+    data: { ...rest, ...hostingDates(availableFrom, availableUntil), ratePerDay, description: input.description || null, driverId: d.id, cityId: d.homeCityId },
+    include,
+  });
   await audit({ actorType: "DRIVER", actorId: userId, action: "rental_listing.created", entity: "rental_listing", entityId: l.id, after: view(l) });
   return view(l);
 }
@@ -96,8 +127,10 @@ export async function updateListing(userId: string, id: string, input: z.infer<t
   const d = await driverFor(userId);
   const before = await prisma.rentalListing.findUnique({ where: { id } });
   if (!before || before.driverId !== d.id) throw notFound("Listing");
+  const { availableFrom, availableUntil, ...rest } = input;
   const data = {
-    ...input,
+    ...rest,
+    ...hostingDates(availableFrom, availableUntil),
     ...(input.description !== undefined ? { description: input.description || null } : {}),
     // Pausing or editing the description keeps the price; a new km or price per km re-works it.
     ...(input.kmPerDay !== undefined || input.extraKmRate !== undefined
@@ -134,7 +167,7 @@ export async function searchListings(q: z.infer<typeof rentalSearch>) {
   });
   const end = addMinutes(q.departureAt, q.days * 24 * 60);
   const free: Row[] = [];
-  for (const l of rows) if (!(await driverBusy(prisma, l.driverId, q.departureAt, end))) free.push(l);
+  for (const l of rows) if (hostedFor(l, q.departureAt, q.days) && !(await driverBusy(prisma, l.driverId, q.departureAt, end))) free.push(l);
   return free.map((l) => {
     const price = priceRequest(
       { type: "RENTAL_LISTING", days: q.days, ratePerDay: l.ratePerDay, kmPerDay: l.kmPerDay, extraKmRate: l.extraKmRate },

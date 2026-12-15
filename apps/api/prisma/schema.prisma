@@ -688,22 +688,25 @@ model TripRequest {
 /// A driver offers their car, with themselves driving, for rentals from a city at their own price per day.
 /// Customers pick the car and book it directly; the booking is a RENTAL trip request already accepted by this driver.
 model RentalListing {
-  id            String   @id @default(uuid())
-  driverId      String
-  driver        Driver   @relation(fields: [driverId], references: [id])
-  vehicleId     String   @unique // one listing per car
-  vehicle       Vehicle  @relation(fields: [vehicleId], references: [id])
-  cityId        String
-  city          City     @relation(fields: [cityId], references: [id])
-  ratePerDay    Int // paise, car and driver, GST per settings
-  kmPerDay      Int // km included per day
-  extraKmRate   Int // paise per km beyond the included km, paid to the driver
-  description   String?
-  active        Boolean  @default(true) // the driver can pause it
-  pausedByAdmin Boolean  @default(false)
-  pauseReason   String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id             String    @id @default(uuid())
+  driverId       String
+  driver         Driver    @relation(fields: [driverId], references: [id])
+  vehicleId      String    @unique // one listing per car
+  vehicle        Vehicle   @relation(fields: [vehicleId], references: [id])
+  cityId         String
+  city           City      @relation(fields: [cityId], references: [id])
+  ratePerDay     Int // paise, car and driver, GST per settings
+  kmPerDay       Int // km included per day
+  extraKmRate    Int // paise per km beyond the included km, paid to the driver
+  description    String?
+  /// Hosting dates (IST calendar days, both included). Null: open on any date.
+  availableFrom  DateTime? @db.Date
+  availableUntil DateTime? @db.Date
+  active         Boolean   @default(true) // the driver can pause it
+  pausedByAdmin  Boolean   @default(false)
+  pauseReason    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   bookings TripRequest[]
 

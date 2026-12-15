@@ -25,7 +25,7 @@ import { AppError, badRequest, conflict, forbidden, notFound } from "../errors.j
 import { audit } from "./audit.js";
 import { returnSeats } from "./holds.js";
 import { processRefund } from "./refunds.js";
-import { bookableListing, type BookableListing } from "./rentalListings.js";
+import { bookableListing, hostedFor, type BookableListing } from "./rentalListings.js";
 import { getSettings } from "./settings.js";
 
 /** How long a new request waits for the advance payment before it lapses. */
@@ -127,6 +127,9 @@ async function resolveRequest(input: RequestInput, settings: Settings) {
   if (input.type === "RENTAL" && input.listingId) {
     listing = await bookableListing(input.listingId);
     if (listing.cityId !== input.fromCityId || listing.vehicle.vehicleTypeId !== input.vehicleTypeId) throw notFound("Car");
+    if (!hostedFor(listing, input.departureAt, input.days)) {
+      throw conflict("CAR_NOT_AVAILABLE", "This car isn't hosted on all of those days. Pick other dates or another car.");
+    }
     const end = addMinutes(input.departureAt, input.days * 24 * 60);
     if (await driverBusy(prisma, listing.driverId, input.departureAt, end)) {
       throw conflict("CAR_NOT_AVAILABLE", "This car is already booked for some of those days. Pick other dates or another car.");

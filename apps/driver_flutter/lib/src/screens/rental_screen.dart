@@ -77,9 +77,11 @@ class _ListingCardState extends ConsumerState<_ListingCard> {
     final l = widget.listing;
     final (label, tone) = l.pausedByAdmin
         ? ('Paused by PrimeCabs', Tone.danger)
-        : l.live
-            ? ('Open for bookings', Tone.success)
-            : ('Paused', Tone.neutral);
+        : !l.live
+            ? ('Paused', Tone.neutral)
+            : l.datesOver
+                ? ('Dates over', Tone.warning)
+                : ('Open for bookings', Tone.success);
     return PcCard(
       onTap: () => context.push('/rentals/edit?id=${l.id}'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -91,6 +93,11 @@ class _ListingCardState extends ConsumerState<_ListingCard> {
         const SizedBox(height: 8),
         Txt.title('${inr(l.ratePerDay)} a day'),
         Txt.small('${inr(l.extraKmRate)} per km · at least ${l.kmPerDay} km a day'),
+        Txt.small(l.hasDates ? 'Hosting ${ymdRange(l.availableFrom!, l.availableUntil!)}' : 'Hosting on any date'),
+        if (l.datesOver && !l.pausedByAdmin) ...[
+          const SizedBox(height: 8),
+          const PcBanner(tone: Tone.warning, body: 'Your hosting dates are over, so customers can’t book this car. Tap to choose new dates.'),
+        ],
         if (l.pausedByAdmin && l.pauseReason != null) ...[
           const SizedBox(height: 8),
           PcBanner(tone: Tone.danger, body: l.pauseReason!),
@@ -119,6 +126,8 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
   final _perKm = TextEditingController(), _about = TextEditingController();
   String? _vehicleId;
   int _km = 250;
+  // Hosting dates, IST "YYYY-MM-DD". A new listing starts with the next 30 days.
+  String? _from = istDateString(), _until = istDateString(addDays: 29);
   bool _filled = false, _touched = false, _busy = false;
   String? _apiError;
 
@@ -140,17 +149,49 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
     _perKm.text = _rupees(l.extraKmRate);
     _about.text = l.description ?? '';
     _km = l.kmPerDay;
+    _from = l.availableFrom;
+    _until = l.availableUntil;
+  }
+
+  DateTime _local(String ymd) {
+    final p = ymd.split('-').map(int.parse).toList();
+    return DateTime(p[0], p[1], p[2]);
+  }
+
+  String _ymdOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> _pickDates() async {
+    final today = _local(istDateString());
+    final last = _local(istDateString(addDays: 365));
+    DateTimeRange? initial;
+    if (_from != null && _until != null && _until!.compareTo(istDateString()) >= 0) {
+      final a = _local(_from!), b = _local(_until!);
+      initial = DateTimeRange(start: a.isBefore(today) ? today : a, end: b.isAfter(last) ? last : b);
+    }
+    final r = await showDateRangePicker(
+      context: context,
+      firstDate: today,
+      lastDate: last,
+      initialDateRange: initial,
+      helpText: 'Days you host your car',
+      saveText: 'Done',
+    );
+    if (r == null) return;
+    setState(() {
+      _from = _ymdOf(r.start);
+      _until = _ymdOf(r.end);
+    });
   }
 
   Future<void> _save() async {
     setState(() => _touched = true);
     final perKm = paiseFromInput(_perKm.text);
-    if (_vehicleId == null || perKm == null || perKm <= 0 || perKm > _maxPerKm || perKm * _km < _minDay) return;
+    if (_vehicleId == null || perKm == null || perKm <= 0 || perKm > _maxPerKm || perKm * _km < _minDay || _datesError != null) return;
     setState(() {
       _busy = true;
       _apiError = null;
     });
-    final body = {'ratePerDay': perKm * _km, 'kmPerDay': _km, 'extraKmRate': perKm, 'description': _about.text.trim()};
+    final body = {'kmPerDay': _km, 'extraKmRate': perKm, 'availableFrom': _from, 'availableUntil': _until, 'description': _about.text.trim()};
     try {
       final api = ref.read(apiProvider);
       if (widget.listingId == null) {
@@ -169,6 +210,12 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
     }
   }
 
+  String? get _datesError => _from == null || _until == null
+      ? 'Choose the days you host your car'
+      : _until!.compareTo(istDateString()) < 0
+          ? 'Those dates are over. Choose new ones.'
+          : null;
+
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider).value;
@@ -186,6 +233,7 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
     final day = perKmOk ? perKm * _km : null;
     final errors = {
       'car': _vehicleId == null ? 'Choose a car' : null,
+      'dates': _datesError,
       'perKm': perKm == null || perKm <= 0
           ? 'Enter your price per km'
           : perKm > _maxPerKm
@@ -231,6 +279,19 @@ class _RentalListingFormScreenState extends ConsumerState<RentalListingFormScree
             onChanged: (v) => setState(() => _km = v),
             hint: 'Customers pay for at least this many km a day. Km beyond it are charged at your price per km, paid to you.',
           ),
+          const Txt.label('Hosting dates'),
+          PcCard(
+            padding: EdgeInsets.zero,
+            child: ListRow(
+              icon: Icons.date_range,
+              title: _from != null && _until != null ? ymdRange(_from!, _until!) : 'Choose dates',
+              subtitle: _from != null && _until != null
+                  ? '${_local(_until!).difference(_local(_from!)).inDays + 1} days · customers can book within these days'
+                  : 'Customers can book your car only on these days',
+              onTap: _pickDates,
+            ),
+          ),
+          if (show('dates') != null) Txt.small(show('dates')!, color: c.danger),
           PcCard(
             child: Row(children: [
               Expanded(

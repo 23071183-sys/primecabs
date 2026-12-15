@@ -92,6 +92,12 @@ String _ymd(DateTime t) => '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.
 /// Today's IST date as YYYY-MM-DD, plus [addDays].
 String istDateString({int addDays = 0, DateTime? now}) => _ymd(_ist((now ?? DateTime.now()).add(Duration(days: addDays))));
 
+/// "Fri, 18 Dec" for an IST date "2026-12-18".
+String ymdLabel(String ymd) => dayLabel(istToUtc(ymd, '12:00'));
+
+/// "18 Dec – 31 Dec" for hosting dates.
+String ymdRange(String from, String until) => from == until ? ymdLabel(from) : '${ymdLabel(from)} – ${ymdLabel(until)}';
+
 /// UTC instant for an IST date ("2026-11-01") and time ("07:30").
 DateTime istToUtc(String date, String hhmm) {
   final p = date.split('-').map(int.parse).toList();

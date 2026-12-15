@@ -24,4 +24,10 @@ export function istYYMMDD(d: Date): string {
   return `${String(p.year % 100).padStart(2, "0")}${String(p.month).padStart(2, "0")}${String(p.day).padStart(2, "0")}`;
 }
 
+/** "YYYY-MM-DD" for the IST date of `d`, plus `addDays`. */
+export function istYmd(d: Date, addDays = 0): string {
+  const p = istParts(d);
+  return new Date(Date.UTC(p.year, p.month - 1, p.day + addDays)).toISOString().slice(0, 10);
+}
+
 export const addMinutes = (d: Date, minutes: number): Date => new Date(d.getTime() + minutes * 60_000);

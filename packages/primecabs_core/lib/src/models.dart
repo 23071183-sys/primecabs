@@ -1,5 +1,7 @@
 // Shapes returned by the PrimeCabs API (docs/api.md). Money is integer paise; times are UTC.
 
+import 'format.dart';
+
 typedef Json = Map<String, dynamic>;
 
 T? _opt<T>(Object? v, T Function(Json) f) => v == null ? null : f(v as Json);
@@ -745,14 +747,24 @@ class RentalListing {
         kmPerDay = j['kmPerDay'] as int,
         extraKmRate = j['extraKmRate'] as int,
         description = j['description'] as String?,
+        availableFrom = j['availableFrom'] as String?,
+        availableUntil = j['availableUntil'] as String?,
         active = j['active'] as bool,
         pausedByAdmin = j['pausedByAdmin'] as bool,
         pauseReason = j['pauseReason'] as String?,
         live = j['live'] as bool;
   final String id, vehicleId, vehicleName, vehicleType, cityName;
   final String? registrationNo, description, pauseReason;
+
+  /// Hosting dates, IST "YYYY-MM-DD", both included. Null: any date.
+  final String? availableFrom, availableUntil;
   final int seats, ratePerDay, kmPerDay, extraKmRate;
   final bool active, pausedByAdmin, live;
+
+  bool get hasDates => availableFrom != null && availableUntil != null;
+
+  /// The last hosting day has passed.
+  bool get datesOver => availableUntil != null && availableUntil!.compareTo(istDateString()) < 0;
 }
 
 /// A listed car the customer can book for their dates, with the price for those days.
