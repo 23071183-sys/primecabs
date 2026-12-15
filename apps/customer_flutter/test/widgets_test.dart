@@ -77,7 +77,7 @@ void main() {
         if (req.method == 'PUT') puts++;
         return http.Response(jsonEncode({'id': 'u', 'phone': '+919000000003', 'name': null, 'email': null, 'age': null, 'gender': null, 'profileComplete': false}), 200);
       }));
-      await tester.pumpWidget(_wrap(const ProfileScreen(firstTime: true), overrides: [apiProvider.overrideWithValue(api)]));
+      await tester.pumpWidget(_wrap(const ProfileScreen(checkout: true), overrides: [apiProvider.overrideWithValue(api)]));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(1), 'not-an-email');
       await tester.tap(find.text('Save and continue'));

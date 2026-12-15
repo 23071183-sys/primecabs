@@ -10,6 +10,7 @@ import 'package:primecabs_core/primecabs_core.dart';
 import 'package:primecabs_ui/primecabs_ui.dart';
 
 import '../app_state.dart';
+import 'profile_screen.dart';
 import '../widgets/booking_card.dart';
 import '../widgets/fare_summary.dart';
 
@@ -152,14 +153,14 @@ class _BookScreenState extends ConsumerState<BookScreen> {
 
   Future<void> _continue(CustomerMe? me) async {
     setState(() => _touched = true);
-    if (me != null && !me.profileComplete) {
-      context.push('/profile');
-      return;
-    }
     if (!_valid) {
       toast(context, 'Check the highlighted details', error: true);
       return;
     }
+    // Last step before payment: the customer's own details, the first time they book.
+    final first = _travellers.first;
+    if (!await ensureProfile(context, ref, prefill: ProfilePrefill(name: first.name.text.trim(), age: first.age.text, gender: first.gender))) return;
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       final r = await ref.read(apiProvider).post('/bookings', {
@@ -177,7 +178,7 @@ class _BookScreenState extends ConsumerState<BookScreen> {
     } on ApiError catch (e) {
       if (!mounted) return;
       toast(context, e.message, error: true);
-      if (e.code == 'PROFILE_INCOMPLETE') context.push('/profile');
+      if (e.code == 'PROFILE_INCOMPLETE') context.push('/profile?checkout=1');
       if (e.code == 'SEATS_UNAVAILABLE' || e.code == 'RIDE_NOT_AVAILABLE' || e.code == 'BOOKING_CLOSED') ref.invalidate(rideProvider(widget.rideId));
       if (e.code == 'TOO_MANY_HOLDS') context.go('/bookings');
     } finally {
@@ -222,13 +223,6 @@ class _BookScreenState extends ConsumerState<BookScreen> {
                   Txt.small('${shortVehicle(ride.vehicleType)} · driver ${ride.driverFirstName} · ${inr(ride.seatFare)} per seat'),
                 ]),
               ),
-              if (me != null && !me.profileComplete)
-                PcBanner(
-                  tone: Tone.warning,
-                  title: 'Add your details first',
-                  body: 'We need your name, email, age and gender once before your first booking.',
-                  action: Btn('Add details', compact: true, expand: false, onPressed: () => context.push('/profile')),
-                ),
               PcStepper(
                 label: 'Seats',
                 value: seats,

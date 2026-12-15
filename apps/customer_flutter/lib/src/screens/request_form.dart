@@ -12,6 +12,7 @@ import '../app_state.dart';
 import '../widgets/booking_card.dart';
 import '../widgets/date_strip.dart';
 import '../widgets/from_to.dart';
+import 'profile_screen.dart';
 
 class RequestForm extends ConsumerStatefulWidget {
   const RequestForm({super.key, required this.type, this.date, this.seats});
@@ -158,6 +159,9 @@ class _RequestFormState extends ConsumerState<RequestForm> {
       toast(context, _pickup.text.trim().length < 3 ? 'Enter the pickup address' : 'Fill in the trip details', error: true);
       return;
     }
+    // Last step before payment: the customer's own details, the first time they book.
+    if (!await ensureProfile(context, ref)) return;
+    if (!mounted) return;
     setState(() => _sending = true);
     try {
       final j = await ref.read(apiProvider).post('/requests', body) as Json;
@@ -168,7 +172,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
       if (!mounted) return;
       if (e.code == 'PROFILE_INCOMPLETE') {
         toast(context, e.message);
-        context.push('/profile');
+        context.push('/profile?checkout=1');
       } else {
         toast(context, e.message, error: true);
       }

@@ -1,4 +1,5 @@
 // Customer details. Name, email, age and gender are all required before booking (form 6.2).
+// New customers are asked for them at checkout, once the trip details are filled in, not at sign-up.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,11 +13,32 @@ import '../router.dart';
 final _emailPattern = RegExp(r'^\S+@\S+\.\S+$');
 final _namePattern = RegExp(r"^\p{L}[\p{L} .'-]*$", unicode: true);
 
-class ProfileScreen extends ConsumerStatefulWidget {
-  const ProfileScreen({super.key, this.firstTime = false});
+/// Values from the booking form, used to fill in empty fields at checkout.
+class ProfilePrefill {
+  const ProfilePrefill({this.name, this.age, this.gender});
+  final String? name, age, gender;
+}
 
-  /// Right after sign-up: no back button, and Search opens after saving.
-  final bool firstTime;
+/// At checkout: asks for the customer's details if they are missing.
+/// True once they are complete; false if the customer backed out.
+Future<bool> ensureProfile(BuildContext context, WidgetRef ref, {ProfilePrefill? prefill}) async {
+  CustomerMe me;
+  try {
+    me = ref.read(meProvider).value ?? await ref.read(meProvider.future);
+  } catch (_) {
+    return true; // the server checks again and answers PROFILE_INCOMPLETE if needed
+  }
+  if (me.profileComplete) return true;
+  if (!context.mounted) return false;
+  return await context.push<bool>('/profile?checkout=1', extra: prefill) == true;
+}
+
+class ProfileScreen extends ConsumerStatefulWidget {
+  const ProfileScreen({super.key, this.checkout = false, this.prefill});
+
+  /// The last step before payment: saving returns to the booking, which then continues.
+  final bool checkout;
+  final ProfilePrefill? prefill;
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -38,10 +60,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _fill(CustomerMe me) {
     if (_filled) return;
     _filled = true;
-    _name.text = me.name ?? '';
-    _age.text = me.age?.toString() ?? '';
+    final p = widget.prefill;
+    _name.text = me.name ?? p?.name ?? '';
+    _age.text = me.age?.toString() ?? p?.age ?? '';
     _email.text = me.email ?? '';
-    _gender = me.gender;
+    _gender = me.gender ?? p?.gender;
   }
 
   Map<String, String?> get _errors {
@@ -70,8 +93,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       });
       ref.invalidate(meProvider);
       if (!mounted) return;
-      toast(context, 'Details saved');
-      widget.firstTime ? context.go('/search') : goBack(context, '/account');
+      if (widget.checkout) {
+        context.pop(true);
+      } else {
+        toast(context, 'Details saved');
+        goBack(context, '/account');
+      }
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message, error: true);
     } finally {
@@ -84,11 +111,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final me = ref.watch(meProvider).value;
     if (me != null) _fill(me);
     return Scaffold(
-      appBar: AppBar(title: Text(widget.firstTime ? 'About you' : 'Your details'), automaticallyImplyLeading: !widget.firstTime),
+      appBar: AppBar(title: Text(widget.checkout ? 'About you' : 'Your details')),
       body: PcScreen(
-        footer: Btn(widget.firstTime ? 'Save and continue' : 'Save', loading: _busy, onPressed: _save),
+        footer: Btn(widget.checkout ? 'Save and continue' : 'Save', loading: _busy, onPressed: _save),
         children: [
-          if (widget.firstTime) const Txt.small('We need these once. Your e-ticket and booking emails use them.'),
+          if (widget.checkout) const Txt.small('One last step before you pay. We need these once: your e-ticket and booking emails use them.'),
           PcField(label: 'Full name', controller: _name, error: _show('name'), textCapitalization: TextCapitalization.words, autofillHints: const [AutofillHints.name], onChanged: (_) => setState(() {})),
           PcField(label: 'Email', controller: _email, error: _show('email'), keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email], onChanged: (_) => setState(() {})),
           PcField(

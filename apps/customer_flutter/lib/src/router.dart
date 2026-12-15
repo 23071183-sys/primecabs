@@ -44,7 +44,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/', builder: (_, _) => const StartScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/verify', builder: (_, s) => VerifyScreen(args: s.extra as VerifyArgs)),
-      GoRoute(path: '/profile', builder: (_, s) => ProfileScreen(firstTime: s.uri.queryParameters['first'] == '1')),
+      GoRoute(path: '/profile', builder: (_, s) => ProfileScreen(checkout: s.uri.queryParameters['checkout'] == '1', prefill: s.extra as ProfilePrefill?)),
       GoRoute(
         path: '/results',
         builder: (_, s) {

@@ -1,4 +1,4 @@
-// Entry: once the profile loads, asks new customers for their details, otherwise opens Search.
+// Entry: once the profile loads, opens Search. Customer details are asked for at checkout.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,7 +18,7 @@ class StartScreen extends ConsumerWidget {
     return me.when(
       data: (me) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) context.go(me.profileComplete ? '/search' : '/profile?first=1');
+          if (context.mounted) context.go('/search');
         });
         return const _Splash();
       },
