@@ -166,6 +166,12 @@ void refreshBookings(WidgetRef ref, {String? bookingId}) {
 
 typedef RentalCarsQuery = ({String cityId, String departureAt, int days, int travellers});
 
+/// One-way Drop price per car type on a route (vehicleTypeId → trip price), from the route's fare ranges.
+final oneWayFaresProvider = FutureProvider.autoDispose.family<Map<String, int>, ({String fromCityId, String toCityId})>((ref, q) async {
+  final j = await ref.watch(apiProvider).get('/one-way-fares', query: {'fromCityId': q.fromCityId, 'toCityId': q.toCityId}) as Json;
+  return {for (final e in (j['items'] as List).cast<Json>()) e['vehicleTypeId'] as String: e['total'] as int};
+});
+
 /// Listed cars free for the whole rental, with the price for those days.
 final rentalCarsProvider = FutureProvider.autoDispose.family<List<RentalCar>, RentalCarsQuery>((ref, q) async {
   final j = await ref.watch(apiProvider).get('/rental-cars', query: {'cityId': q.cityId, 'departureAt': q.departureAt, 'days': q.days, 'travellers': q.travellers}) as Json;

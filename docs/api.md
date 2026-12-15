@@ -27,6 +27,7 @@ Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and 
 | GET/PUT | /me | Name, email, age and gender are required before booking |
 | GET | /rides/search?fromCityId&toCityId&date=YYYY-MM-DD&seats | IST date. Full rides come back with `available:false` and `unavailableReason` |
 | GET | /rental-cars?cityId&departureAt&days&travellers | Drivers' listed cars (with the driver) free for the whole rental, cheapest first, with `total`, `advanceAmount` and `includedKm` for those days. Book one with `POST /requests` (type RENTAL, `listingId`, the car's `vehicleTypeId`): paying the advance confirms it with that driver |
+| GET | /one-way-fares?fromCityId&toCityId | One-way Drop price per car type on the route: `{items: [{vehicleTypeId, total, advanceAmount}]}`, cheapest first. Price = the middle of the route's seat fare range for the car × (its seats + 1; + 0.5 for a hatchback). Car types without a fare on the route are left out |
 | GET | /rides/:id | Ride with pickup points for both cities |
 | POST | /bookings/quote | `{rideId, seats, pickup, drop}`. A stop is `{pointId}` or `{address}` (spoke towns only) |
 | POST | /bookings | Quote body plus `passengers[{name, phone, age, gender}]`, one per seat → `HELD` booking with a 5-min hold |

@@ -9,6 +9,7 @@ import {
   completeTripRequest,
   createRequestPaymentOrder,
   createTripRequest,
+  oneWayFares,
   expireTripRequests,
   listOpenRequestsForDriver,
   startTripRequest,
@@ -21,6 +22,9 @@ let b: Basics;
 beforeEach(async () => {
   await resetDb();
   b = await seedBasics();
+  // One-way Drop fares: the middle of the route's seat fare range × (seats + 1).
+  await prisma.routeFare.create({ data: { routeId: b.route.id, vehicleTypeId: b.ertiga.id, referenceSeatFare: 45_000, minSeatFare: 40_000, maxSeatFare: 50_000 } });
+  await prisma.routeFare.create({ data: { routeId: b.route.id, vehicleTypeId: b.sedan.id, referenceSeatFare: 40_000, minSeatFare: 35_000, maxSeatFare: 45_000 } });
   // The test cars are Ertigas; give them a request rate.
   await prisma.setting.create({
     data: {
@@ -64,13 +68,21 @@ async function paidRequest(input: RequestInput = carDrop()) {
 }
 
 describe("creating and paying", () => {
-  it("prices a One-way Drop by km and opens it once the advance is paid", async () => {
+  it("lists the One-way Drop price per car type on a route", async () => {
+    expect(await oneWayFares({ fromCityId: b.nagpur.id, toCityId: b.seoni.id })).toMatchObject([
+      { vehicleTypeId: b.sedan.id, total: 40_000 * 5 }, // ₹400 × (4 seats + 1)
+      { vehicleTypeId: b.ertiga.id, total: 45_000 * 7 }, // ₹450 × (6 seats + 1)
+    ]);
+    expect(await oneWayFares({ fromCityId: b.seoni.id, toCityId: b.nagpur.id })).toEqual([]); // no fares set on the way back
+  });
+
+  it("prices a One-way Drop from the route fare range and opens it once the advance is paid", async () => {
     const c = await makeCustomer();
     const req = await createTripRequest(c.id, carDrop());
     expect(req.status).toBe("AWAITING_PAYMENT");
     expect(req.code).toMatch(/^RQ-\d{6}-1001$/);
-    expect(req.price.total).toBe(130 * 1_400);
-    expect(req.price.advanceAmount).toBe(36_400); // 20% of ₹1,820
+    expect(req.price.total).toBe(45_000 * 7); // Ertiga, 6 seats: ₹450 (middle of ₹400–₹500) × 7
+    expect(req.price.advanceAmount).toBe(63_000); // 20% of ₹3,150
     expect(req.startCode).toBeNull(); // codes are shown only once a driver accepts
 
     const order = await createRequestPaymentOrder(req.id, c.id);
@@ -177,7 +189,7 @@ describe("driver feed and accepting", () => {
 
 describe("shared seats", () => {
   it("accepting publishes a ride with the rest of the seats; cancelling gives them back", async () => {
-    await prisma.routeFare.create({ data: { routeId: b.route.id, vehicleTypeId: b.ertiga.id, referenceSeatFare: 45_000 } });
+    await prisma.routeFare.deleteMany({ where: { vehicleTypeId: b.sedan.id } }); // seats sell at the Ertiga fare, ₹450
     const d = await driverIn(b.nagpur.id);
     const { c, req } = await paidRequest({
       type: "SHARED_SEATS",

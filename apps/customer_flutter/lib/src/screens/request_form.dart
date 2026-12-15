@@ -219,10 +219,23 @@ class _RequestFormState extends ConsumerState<RequestForm> {
       }
     }
 
+    // One-way Drop: the price per car type on the chosen route; only car types with a fare there.
+    final fullCar = !_rental && !_shared;
+    final oneWay = fullCar && places.fromId != null && places.toId != null
+        ? ref.watch(oneWayFaresProvider((fromCityId: places.fromId!, toCityId: places.toId!)))
+        : null;
+    final oneWayFares = oneWay?.value;
     final offered = [
       for (final r in rules?.rates ?? const <RequestRate>[])
-        if (types.where((t) => t.code == r.vehicleTypeCode).firstOrNull case final t?) (type: t, rate: r),
+        if (types.where((t) => t.code == r.vehicleTypeCode).firstOrNull case final t?)
+          if (oneWayFares == null || oneWayFares.containsKey(t.id)) (type: t, rate: r),
     ];
+    // The chosen car type has no One-way fare on this route: choose again.
+    if (fullCar && oneWayFares != null && _vehicleTypeId != null && !oneWayFares.containsKey(_vehicleTypeId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _vehicleTypeId = null);
+      });
+    }
     // Keep travellers within the chosen car.
     final car = offered.where((o) => o.type.id == _vehicleTypeId).firstOrNull;
 
@@ -329,13 +342,18 @@ class _RequestFormState extends ConsumerState<RequestForm> {
         if (!_shared) ...[
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             FieldLabel(_rental ? 'Or ask all drivers, at PrimeCabs rates' : 'Car type'),
-            if (offered.isEmpty) const Skeleton(height: 64, radius: 12),
+            if (fullCar && oneWayFares != null && oneWayFares.isEmpty)
+              const PcBanner(body: 'No cars for One-way Drop on this route yet. Try Shared Ride or Rental.')
+            else if (offered.isEmpty)
+              const Skeleton(height: 64, radius: 12),
             for (final o in offered)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _CarOption(
                   name: o.type.name,
-                  detail: '${o.type.passengerSeats} travellers · ${inr(o.rate.perKm)}/km${_rental ? ' · ${o.rate.rentalMinKmPerDay} km/day' : ''}',
+                  detail: fullCar
+                      ? '${o.type.passengerSeats} travellers${oneWayFares?[o.type.id] == null ? '' : ' · ${inr(oneWayFares![o.type.id])} for the trip'}'
+                      : '${o.type.passengerSeats} travellers · ${inr(o.rate.perKm)}/km · ${o.rate.rentalMinKmPerDay} km/day',
                   selected: _listingId == null && o.type.id == _vehicleTypeId,
                   onTap: () {
                     setState(() {
@@ -481,6 +499,9 @@ class RequestPriceCard extends StatelessWidget {
         if (title != null) ...[Txt.strong(title!), const SizedBox(height: 4)],
         if (type == TripRequestType.sharedSeats)
           InfoRow('Seats', inr(p.kmAmount))
+        else if (type == TripRequestType.fullCar && p.ratePerKm == 0)
+          // One-way Drop: a fixed fare for the whole car on the route.
+          InfoRow('Whole car, one way', inr(p.kmAmount))
         else if (p.ratePerKm == 0 && days != null && days! > 0)
           // A driver's listed car: priced per day.
           InfoRow('$days day${days == 1 ? '' : 's'} × ${inr(p.kmAmount ~/ days!)}', inr(p.kmAmount))

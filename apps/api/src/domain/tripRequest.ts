@@ -18,8 +18,20 @@ export function formatRequestCode(createdAt: Date, seq: number): string {
 /** Key in the shared counter table, kept apart from booking days ("261213"). */
 export const requestCounterKey = (createdAt: Date) => `RQ${istYYMMDD(createdAt)}`;
 
+/**
+ * One-way Drop counts the car as its seats plus this many: half a seat for a hatchback, one for
+ * every other car type (sedans, SUVs and the larger cars).
+ */
+export const oneWayExtraSeats = (vehicleTypeCode: string) => (vehicleTypeCode === "HATCHBACK" ? 0.5 : 1);
+
+/** The middle of the route's seat fare range for the car type (its single fare when no range is set). */
+export function oneWaySeatFare(f: { minSeatFare: number; maxSeatFare: number; referenceSeatFare: number }) {
+  return f.maxSeatFare > 0 ? Math.round((f.minSeatFare + f.maxSeatFare) / 2) : f.referenceSeatFare;
+}
+
 export type PriceRequestInput =
-  | { type: "FULL_CAR"; routeKm: number; rate: RequestRate }
+  // One-way Drop: the route's seat fare for the car type × (its seats + extra seats)
+  | { type: "FULL_CAR"; routeKm: number; seatFare: number; fareSeats: number }
   | { type: "RENTAL"; days: number; rate: RequestRate }
   // A driver's listed car: their own price per day (car and driver) and km included per day
   | { type: "RENTAL_LISTING"; days: number; ratePerDay: number; kmPerDay: number; extraKmRate: number }
@@ -45,7 +57,7 @@ const ceilToRupee = (paise: number) => Math.ceil(paise / 100) * 100;
 
 /**
  * Fixed price for a request.
- * FULL_CAR: route km × per-km rate. RENTAL: days × minimum km/day × rate + days × driver allowance.
+ * FULL_CAR: the middle of the route's seat fare range × (seats + 1; + 0.5 for a hatchback), to a whole rupee. RENTAL: days × minimum km/day × rate + days × driver allowance.
  * RENTAL_LISTING: days × the driver's price per day, with days × their km per day included.
  * SHARED_SEATS: seats × the route's seat fare, paid in full online (like a booking).
  * Advance: the advance % of the total, rounded up to a whole rupee (never more than the total).
@@ -60,9 +72,11 @@ export function priceRequest(input: PriceRequestInput, gst: Settings["gst"], adv
   switch (input.type) {
     case "FULL_CAR":
       if (!Number.isInteger(input.routeKm) || input.routeKm <= 0) throw new RangeError("routeKm must be a positive integer");
+      if (!Number.isInteger(input.seatFare) || input.seatFare <= 0) throw new RangeError("seatFare must be positive paise");
+      if (!(input.fareSeats > 0)) throw new RangeError("fareSeats must be positive");
       billableKm = input.routeKm;
-      ratePerKm = input.rate.perKm;
-      kmAmount = billableKm * ratePerKm;
+      ratePerKm = 0; // priced per route, not per km
+      kmAmount = Math.round((input.seatFare * input.fareSeats) / 100) * 100;
       break;
     case "RENTAL":
       if (!Number.isInteger(input.days) || input.days <= 0) throw new RangeError("days must be a positive integer");

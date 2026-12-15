@@ -13,6 +13,8 @@ import {
   REQUEST_SEQ_START,
   checkRequestTiming,
   formatRequestCode,
+  oneWayExtraSeats,
+  oneWaySeatFare,
   priceRequest,
   requestAcceptDeadline,
   requestCityIds,
@@ -119,7 +121,14 @@ async function resolveRequest(input: RequestInput, settings: Settings) {
     if (input.type === "RENTAL" && input.days > settings.requests.maxRentalDays) {
       throw badRequest("TOO_MANY_DAYS", `Rentals can be up to ${settings.requests.maxRentalDays} days`);
     }
-    if (!listed) priceInput = input.type === "RENTAL" ? { type: "RENTAL", days: input.days, rate: rate! } : { type: "FULL_CAR", routeKm: route!.distanceKm, rate: rate! };
+    if (input.type === "RENTAL" && !listed) priceInput = { type: "RENTAL", days: input.days, rate: rate! };
+    if (input.type === "FULL_CAR") {
+      // One-way Drop: the middle of the route's seat fare range for this car × (seats + 1, or + 0.5 for a hatchback).
+      const fare = await prisma.routeFare.findUnique({ where: { routeId_vehicleTypeId: { routeId: route!.id, vehicleTypeId: vehicleType.id } } });
+      const seatFare = fare ? oneWaySeatFare(fare) : 0;
+      if (seatFare <= 0) throw badRequest("CAR_TYPE_NOT_OFFERED", `A ${vehicleType.name} isn't available one-way on this route yet`);
+      priceInput = { type: "FULL_CAR", routeKm: route!.distanceKm, seatFare, fareSeats: vehicleType.passengerSeats + oneWayExtraSeats(vehicleType.code) };
+    }
   }
 
   // A listed car: the driver's own price, and the car must be free for the whole rental.
@@ -142,6 +151,25 @@ async function resolveRequest(input: RequestInput, settings: Settings) {
 }
 
 /** Price shown before the customer confirms. Nothing is saved. */
+export const oneWayFaresQuery = z.object({ fromCityId: z.string().uuid(), toCityId: z.string().uuid() });
+
+/** One-way Drop price per car type on a route (car types PrimeCabs offers that have a fare there). */
+export async function oneWayFares(q: z.infer<typeof oneWayFaresQuery>) {
+  const settings = await getSettings();
+  const route = await prisma.route.findFirst({ where: { fromCityId: q.fromCityId, toCityId: q.toCityId, active: true } });
+  if (!route) return [];
+  const fares = await prisma.routeFare.findMany({ where: { routeId: route.id, vehicleType: { active: true } }, include: { vehicleType: true } });
+  const offered = new Set(settings.requestRates.map((r) => r.vehicleTypeCode));
+  return fares
+    .filter((f) => offered.has(f.vehicleType.code) && oneWaySeatFare(f) > 0)
+    .map((f) => {
+      const fareSeats = f.vehicleType.passengerSeats + oneWayExtraSeats(f.vehicleType.code);
+      const p = priceRequest({ type: "FULL_CAR", routeKm: route.distanceKm, seatFare: oneWaySeatFare(f), fareSeats }, settings.gst, settings.requests.advancePercent);
+      return { vehicleTypeId: f.vehicleTypeId, total: p.total, advanceAmount: p.advanceAmount };
+    })
+    .sort((a, b) => a.total - b.total);
+}
+
 export async function quoteRequest(input: RequestInput) {
   const settings = await getSettings();
   const r = await resolveRequest(input, settings);

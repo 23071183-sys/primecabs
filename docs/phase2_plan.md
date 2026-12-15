@@ -20,7 +20,7 @@ A driver only sees requests for their own city ("all requests are received by dr
 
 The customer sees the full price before sending. No bidding.
 
-- **One-way Drop (one way):** `route km × per-km rate for the car type`, with an optional fixed price per route and car type that overrides it (client answer 4.3). Rates are *settings* per car type.
+- **One-way Drop (one way):** the middle of the route's seat fare range for the car type × (its seats + 1; + 0.5 for a hatchback), to a whole rupee. (Changed Dec 2026; it used to be route km × a per-km rate.)
 - **Rental:** `days × minimum km per day × per-km rate` + `driver allowance per day` (+ night charge if set). Extra km beyond the minimum are paid to the driver at the end, from the odometer, at the same rate. All *settings* per car type (defaults below, to be confirmed by the client).
 - **Shared Ride request:** seats only → the route's per-seat fare × seats; full car → same as One-way Drop.
 - Tolls, parking and state permit fees: paid by the customer to the driver on the trip (shown as a note).

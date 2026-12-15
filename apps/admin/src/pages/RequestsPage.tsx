@@ -288,7 +288,9 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
               items={[
                 ...(r.type === "SHARED_SEATS"
                   ? [[`${r.seats} seat${r.seats > 1 ? "s" : ""}`, inrFromPaise(r.kmAmount)] as [string, string]]
-                  : [[`${r.billableKm} km × ${inrFromPaise(r.ratePerKm)}`, inrFromPaise(r.kmAmount)] as [string, string]]),
+                  : r.type === "FULL_CAR" && r.ratePerKm === 0
+                    ? [["Whole car, one way (route fare range)", inrFromPaise(r.kmAmount)] as [string, string]]
+                    : [[`${r.billableKm} km × ${inrFromPaise(r.ratePerKm)}`, inrFromPaise(r.kmAmount)] as [string, string]]),
                 ...(r.allowanceAmount ? [[`Driver allowance, ${r.days} day${r.days === 1 ? "" : "s"}`, inrFromPaise(r.allowanceAmount)] as [string, string]] : []),
                 [`GST ${r.gstRateBp / 100}% (${r.gstMode === "INCLUDED" ? "included" : "added"})`, inrFromPaise(r.gstAmount)],
                 ["Trip price", <span key="t" className="text-base">{inrFromPaise(r.total)}</span>],

@@ -273,7 +273,7 @@ export function SettingsPage() {
 
           <Section
             title="Car requests: rates"
-            description="Fixed prices per car type. One-way Drop = route km × rate. Rental = days × minimum km a day × rate, plus the driver allowance a day; extra km are paid to the driver at the same rate. Car types not listed can't be requested."
+            description="Car types customers can request. Rental = days × minimum km a day × rate, plus the driver allowance a day; extra km are paid to the driver at the same rate. One-way Drop isn't priced per km: it's the middle of the route's fare range × (the car's seats + 1, or + 0.5 for a hatchback), set under Cities and routes. Car types not listed can't be requested."
             editable={editable}
             dirty={ratesDirty}
             saving={save.isPending}
@@ -315,7 +315,7 @@ export function SettingsPage() {
                     </div>
                     {perKm != null && allowance != null && minKm > 0 && (
                       <p className="mt-2 text-xs text-ink-2">
-                        Example: 100 km One-way Drop {inrFromPaise(100 * perKm)} · 1-day rental {inrFromPaise(minKm * perKm + allowance)}
+                        Example: 1-day rental {inrFromPaise(minKm * perKm + allowance)}
                         {gst.mode === "ADDED" ? " + GST" : ", GST included"}.
                       </p>
                     )}

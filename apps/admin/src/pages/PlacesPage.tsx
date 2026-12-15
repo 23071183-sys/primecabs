@@ -139,7 +139,7 @@ export function PlacesPage() {
           <div>
             <CardTitle>Routes and fare ranges</CardTitle>
             <p className="-mt-2 mb-4 max-w-3xl text-sm text-ink-2">
-              A driver's fare per seat inside the route's range goes live straight away; outside it, the ride waits in Ride approvals. Journey time is Google Maps' driving time; when Google can't answer, it's the distance at 80 km/h.
+              A driver's fare per seat inside the route's range goes live straight away; outside it, the ride waits in Ride approvals. The range also prices One-way Drop: the middle of the range × (the car's seats + 1, or + 0.5 for a hatchback). Journey time is Google Maps' driving time; when Google can't answer, it's the distance at 80 km/h.
             </p>
           </div>
           {edit && (

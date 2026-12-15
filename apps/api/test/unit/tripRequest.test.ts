@@ -4,6 +4,8 @@ import { defaultSettings } from "../../src/domain/settings.js";
 import {
   checkRequestTiming,
   formatRequestCode,
+  oneWayExtraSeats,
+  oneWaySeatFare,
   priceRequest,
   requestAcceptDeadline,
   requestCityIds,
@@ -15,13 +17,18 @@ const rate = (code: string) => defaultSettings.requestRates.find((r) => r.vehicl
 const gst = defaultSettings.gst;
 
 describe("priceRequest", () => {
-  it("One-way Drop: route km × the car type's rate, 20% advance", () => {
-    const p = priceRequest({ type: "FULL_CAR", routeKm: 130, rate: rate("SEDAN") }, gst, 20);
-    expect(p.total).toBe(rupees(1560)); // 130 km × ₹12
-    expect(p.kmAmount).toBe(rupees(1560));
+  it("One-way Drop: the middle of the seat fare range × (seats + 1), 20% advance", () => {
+    // Sedan, 4 seats, route range ₹450–₹550: ₹500 × 5
+    const seatFare = oneWaySeatFare({ minSeatFare: rupees(450), maxSeatFare: rupees(550), referenceSeatFare: rupees(480) });
+    expect(seatFare).toBe(rupees(500));
+    const p = priceRequest({ type: "FULL_CAR", routeKm: 130, seatFare, fareSeats: 4 + oneWayExtraSeats("SEDAN") }, gst, 20);
+    expect(p.total).toBe(rupees(2500));
+    expect(p.kmAmount).toBe(rupees(2500));
+    expect(p.ratePerKm).toBe(0);
+    expect(p.billableKm).toBe(130);
     expect(p.allowanceAmount).toBe(0);
-    expect(p.advanceAmount).toBe(rupees(312));
-    expect(p.balanceAmount).toBe(rupees(1248));
+    expect(p.advanceAmount).toBe(rupees(500));
+    expect(p.balanceAmount).toBe(rupees(2000));
     expect(p.gstAmount + p.netAmount).toBe(p.total); // GST included by default
     expect(p.extraKmRate).toBeNull();
   });
@@ -36,13 +43,20 @@ describe("priceRequest", () => {
     expect(p.extraKmRate).toBe(rate("SUV").perKm);
   });
 
-  it("rounds the advance up to a whole rupee and never above the total", () => {
-    const odd = { ...rate("SEDAN"), perKm: 1_201 }; // 130 km → ₹1,561.30
-    const p = priceRequest({ type: "FULL_CAR", routeKm: 130, rate: odd }, gst, 20);
-    expect(p.total).toBe(156_130);
-    expect(p.advanceAmount).toBe(31_300); // 20% = ₹312.26 → ₹313
+  it("One-way Drop: half a seat extra for a hatchback, one for other cars; no range uses the single fare", () => {
+    expect(oneWayExtraSeats("HATCHBACK")).toBe(0.5);
+    for (const code of ["SEDAN", "SUV", "ERTIGA_7S", "TEMPO_TRAVELLER"]) expect(oneWayExtraSeats(code)).toBe(1);
+    expect(oneWaySeatFare({ minSeatFare: 0, maxSeatFare: 0, referenceSeatFare: rupees(400) })).toBe(rupees(400));
+    // Hatchback, 4 seats at ₹400: ₹400 × 4.5
+    expect(priceRequest({ type: "FULL_CAR", routeKm: 130, seatFare: rupees(400), fareSeats: 4.5 }, gst, 20).total).toBe(rupees(1800));
+  });
+
+  it("rounds to a whole rupee, the advance up, and never above the total", () => {
+    const p = priceRequest({ type: "FULL_CAR", routeKm: 130, seatFare: 34_701, fareSeats: 4.5 }, gst, 20); // ₹1,561.545
+    expect(p.total).toBe(156_200);
+    expect(p.advanceAmount).toBe(31_300); // 20% = ₹312.40 → ₹313
     expect(p.advanceAmount + p.balanceAmount).toBe(p.total);
-    const all = priceRequest({ type: "FULL_CAR", routeKm: 130, rate: odd }, gst, 100);
+    const all = priceRequest({ type: "FULL_CAR", routeKm: 130, seatFare: 34_701, fareSeats: 4.5 }, gst, 100);
     expect(all.advanceAmount).toBe(all.total);
     expect(all.balanceAmount).toBe(0);
   });
@@ -55,7 +69,7 @@ describe("priceRequest", () => {
   });
 
   it("adds GST on top when the mode is ADDED", () => {
-    const p = priceRequest({ type: "FULL_CAR", routeKm: 100, rate: rate("SEDAN") }, { mode: "ADDED", ratePercent: 5 }, 20);
+    const p = priceRequest({ type: "FULL_CAR", routeKm: 100, seatFare: rupees(240), fareSeats: 5 }, { mode: "ADDED", ratePercent: 5 }, 20);
     expect(p.netAmount).toBe(rupees(1200));
     expect(p.gstAmount).toBe(rupees(60));
     expect(p.total).toBe(rupees(1260));
@@ -63,7 +77,8 @@ describe("priceRequest", () => {
 
   it("rejects nonsense input", () => {
     expect(() => priceRequest({ type: "RENTAL", days: 0, rate: rate("SUV") }, gst, 20)).toThrow(RangeError);
-    expect(() => priceRequest({ type: "FULL_CAR", routeKm: -5, rate: rate("SUV") }, gst, 20)).toThrow(RangeError);
+    expect(() => priceRequest({ type: "FULL_CAR", routeKm: -5, seatFare: rupees(500), fareSeats: 7 }, gst, 20)).toThrow(RangeError);
+    expect(() => priceRequest({ type: "FULL_CAR", routeKm: 130, seatFare: 0, fareSeats: 7 }, gst, 20)).toThrow(RangeError);
   });
 });
 

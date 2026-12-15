@@ -3,11 +3,13 @@ import { prisma } from "../db.js";
 import { tierLabel } from "../domain/refund.js";
 import { parse } from "../errors.js";
 import { rentalSearch, searchListings } from "../services/rentalListings.js";
+import { oneWayFares, oneWayFaresQuery } from "../services/tripRequests.js";
 import { getSettings } from "../services/settings.js";
 
 export async function publicRoutes(r: FastifyInstance) {
   /** Cars drivers list for rental (with the driver) that are free for the whole rental, with the price. */
   r.get("/rental-cars", async (req) => ({ items: await searchListings(parse(rentalSearch, req.query)) }));
+  r.get("/one-way-fares", async (req) => ({ items: await oneWayFares(parse(oneWayFaresQuery, req.query)) }));
 
   r.get("/cities", async () => {
     const cities = await prisma.city.findMany({
