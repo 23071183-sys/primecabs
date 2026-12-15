@@ -164,7 +164,8 @@ async function demo(c: Awaited<ReturnType<typeof places>>) {
     phone: string;
     name: string;
     status: "APPROVED" | "PENDING";
-    vehicle: { typeId: string; reg: string; make: string; model: string; colour: string; plate: "YELLOW" | "WHITE" };
+    vehicle: { typeId: string; reg: string; make: string; model: string; colour: string; plate: "YELLOW" | "WHITE"; year?: number };
+    cityId?: string;
   }) => {
     const user = await prisma.user.upsert({
       where: { phone: opts.phone },
@@ -178,7 +179,7 @@ async function demo(c: Awaited<ReturnType<typeof places>>) {
       data: {
         userId: user.id,
         status: opts.status,
-        homeCityId: c.nagpur.id,
+        homeCityId: opts.cityId ?? c.nagpur.id,
         upiId: `${opts.name.split(" ")[0]!.toLowerCase()}@upi`,
         submittedAt: new Date(),
         approvedAt: approved ? new Date() : null,
@@ -191,7 +192,7 @@ async function demo(c: Awaited<ReturnType<typeof places>>) {
         registrationNo: opts.vehicle.reg,
         make: opts.vehicle.make,
         model: opts.vehicle.model,
-        year: 2022,
+        year: opts.vehicle.year ?? 2022,
         colour: opts.vehicle.colour,
         plateType: opts.vehicle.plate,
         status: approved ? "APPROVED" : "PENDING",
@@ -229,6 +230,75 @@ async function demo(c: Awaited<ReturnType<typeof places>>) {
     status: "PENDING",
     vehicle: { typeId: sedan.id, reg: "MP28CD5678", make: "Maruti Suzuki", model: "Dzire", colour: "Silver", plate: "WHITE" },
   });
+
+  // Cars hosted for rental (with the driver), at the drivers' own prices, so the Rental tab has cars to book.
+  const typeId = async (code: string) => (await prisma.vehicleType.findUniqueOrThrow({ where: { code } })).id;
+  const hosts = [
+    { driver: ramesh, rate: 3_200, km: 250, extra: 14, about: "AC, music system, roof carrier for luggage. Speaks Hindi and Marathi." },
+    {
+      driver: await makeDriver({
+        phone: "+919000000011",
+        name: "Vikas Deshmukh",
+        status: "APPROVED",
+        vehicle: { typeId: await typeId("HATCHBACK"), reg: "MH31EF2211", make: "Maruti Suzuki", model: "Swift", colour: "Red", plate: "YELLOW", year: 2023 },
+      }),
+      rate: 2_200, km: 250, extra: 11, about: "Easy on fuel, good for city and short trips. Two bags fit in the boot.",
+    },
+    {
+      driver: await makeDriver({
+        phone: "+919000000012",
+        name: "Imran Sheikh",
+        status: "APPROVED",
+        vehicle: { typeId: sedan.id, reg: "MH31GH3344", make: "Honda", model: "City", colour: "Grey", plate: "YELLOW", year: 2022 },
+      }),
+      rate: 2_800, km: 300, extra: 12, about: "Comfortable sedan with a big boot. Airport and family trips. Hindi, Marathi, Urdu.",
+    },
+    {
+      driver: await makeDriver({
+        phone: "+919000000013",
+        name: "Harpreet Singh",
+        status: "APPROVED",
+        vehicle: { typeId: await typeId("SUV"), reg: "MH31JK5566", make: "Toyota", model: "Innova Crysta", colour: "White", plate: "YELLOW", year: 2023 },
+      }),
+      rate: 4_500, km: 300, extra: 18, about: "Captain seats, lots of legroom. Ideal for hill trips to Pachmarhi.",
+    },
+    {
+      driver: await makeDriver({
+        phone: "+919000000014",
+        name: "Ravi Patel",
+        status: "APPROVED",
+        cityId: c.chhindwara.id,
+        vehicle: { typeId: ertiga.id, reg: "MP28LM7788", make: "Maruti Suzuki", model: "Ertiga", colour: "Blue", plate: "YELLOW", year: 2021 },
+      }),
+      rate: 3_000, km: 250, extra: 13, about: "Knows the Chhindwara and Pachmarhi roads well.",
+    },
+    {
+      driver: await makeDriver({
+        phone: "+919000000015",
+        name: "Deepak Yadav",
+        status: "APPROVED",
+        cityId: c.seoni.id,
+        vehicle: { typeId: await typeId("TEMPO_TRAVELLER"), reg: "MP22NP9900", make: "Force", model: "Tempo Traveller", colour: "White", plate: "YELLOW", year: 2022 },
+      }),
+      rate: 6_500, km: 300, extra: 24, about: "12 push-back seats for group and wedding trips. Pench and Kanha tours.",
+    },
+  ];
+  for (const h of hosts) {
+    const vehicle = await prisma.vehicle.findFirstOrThrow({ where: { driverId: h.driver.id }, orderBy: { createdAt: "asc" } }); // the car made with the driver
+    await prisma.rentalListing.upsert({
+      where: { vehicleId: vehicle.id },
+      create: {
+        driverId: h.driver.id,
+        vehicleId: vehicle.id,
+        cityId: h.driver.homeCityId ?? c.nagpur.id,
+        ratePerDay: rupees(h.rate),
+        kmPerDay: h.km,
+        extraKmRate: rupees(h.extra),
+        description: h.about,
+      },
+      update: {},
+    });
+  }
 
   // One open ride tomorrow 7:30 AM IST (Nagpur -> Seoni) and one waiting for fare approval.
   const hasRides = await prisma.ride.count({ where: { driverId: ramesh.id } });
@@ -289,6 +359,7 @@ async function main() {
     admins: await prisma.adminUser.count(),
     drivers: await prisma.driver.count(),
     rides: await prisma.ride.count(),
+    rentalListings: await prisma.rentalListing.count(),
   };
   console.log("Seed complete:", counts);
 }
