@@ -3,7 +3,7 @@
 import { floorToRupee } from "./money.js";
 import type { Settings } from "./settings.js";
 
-export type CancelledBy = "CUSTOMER" | "DRIVER" | "ADMIN" | "SYSTEM";
+export type CancelledBy = "CUSTOMER" | "DRIVER" | "PARTNER" | "ADMIN" | "SYSTEM";
 
 export interface RefundResult {
   hoursBefore: number;
@@ -34,7 +34,7 @@ export function computeRefund(args: {
 
   // The driver or PrimeCabs cancelling always refunds in full (7.5).
   if (args.cancelledBy !== "CUSTOMER") {
-    return { hoursBefore, percent: 100, amount: args.amountPaid, tierLabel: "Cancelled by PrimeCabs or driver: 100%" };
+    return { hoursBefore, percent: 100, amount: args.amountPaid, tierLabel: "Cancelled by PrimeCabs, the driver or the fleet owner: 100%" };
   }
   if (hoursBefore < 0) {
     return { hoursBefore, percent: 0, amount: 0, tierLabel: "After departure: 0%" };

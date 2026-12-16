@@ -88,6 +88,8 @@ class _RideScreenState extends ConsumerState<RideScreen> {
   Widget build(BuildContext context) {
     final c = context.pc;
     final rideAsync = ref.watch(rideProvider(widget.rideId));
+    // A fleet driver's owner is paid for the trip, so the driver sees no amounts.
+    final fleet = ref.watch(meProvider).value?.isFleet ?? false;
     return Scaffold(
       appBar: AppBar(title: Text(rideAsync.value == null ? 'Ride' : '${rideAsync.value!.from} → ${rideAsync.value!.to}')),
       body: rideAsync.when(
@@ -127,7 +129,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                     Expanded(child: Txt.small('${r.seatsBooked} of ${r.totalSeats} seats booked')),
                     Txt.small('${inr(r.seatFare ?? r.proposedSeatFare)} / seat'),
                   ]),
-                  if (r.earnings > 0) InfoRow('You earn from these bookings', inr(r.earnings), strong: true, valueColor: c.success),
+                  if (r.earnings > 0 && !fleet) InfoRow('You earn from these bookings', inr(r.earnings), strong: true, valueColor: c.success),
                 ]),
               ),
               if (r.status == RideStatus.pendingApproval)

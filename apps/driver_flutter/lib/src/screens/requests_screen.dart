@@ -79,7 +79,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
                       body: _tab == 'open' ? 'Requests for your city and car type show up here. Pull down to check again.' : null,
                     ),
                   ]
-                : [for (final r in items) RequestCard(request: r)],
+                : [for (final r in items) RequestCard(request: r, fleet: ref.watch(meProvider).value?.isFleet ?? false)],
           ),
         ],
       ),
@@ -88,8 +88,11 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
 }
 
 class RequestCard extends StatelessWidget {
-  const RequestCard({super.key, required this.request});
+  const RequestCard({super.key, required this.request, this.fleet = false});
   final DriverRequest request;
+
+  /// A fleet driver: shows the trip price instead of what the driver earns (their owner is paid).
+  final bool fleet;
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +150,9 @@ class RequestCard extends StatelessWidget {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [Txt.caption(r.status == TripRequestStatus.completed ? 'You earned' : 'You earn'), Txt.h2(inr(r.driverEarning))],
+                    children: fleet
+                        ? [const Txt.caption('Trip price'), Txt.h2(inr(r.total))]
+                        : [Txt.caption(r.status == TripRequestStatus.completed ? 'You earned' : 'You earn'), Txt.h2(inr(r.driverEarning))],
                   ),
                 ),
                 Column(

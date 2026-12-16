@@ -19,6 +19,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _touched = false, _busy = false;
   String? _apiError;
 
+  /// Signing in as a spoke partner's (fleet owner's) driver: the owner added this number.
+  bool _fleet = false;
+
   @override
   void dispose() {
     _phone.dispose();
@@ -33,11 +36,16 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       _apiError = null;
     });
     try {
-      final r = await ref.read(apiProvider).post('/auth/otp/request', {'phone': _phone.text, 'app': 'driver'}) as Json;
+      final r = await ref.read(apiProvider).post('/auth/otp/request', {'phone': _phone.text, 'app': 'driver', 'fleet': _fleet}) as Json;
       if (!mounted) return;
-      context.push('/verify', extra: VerifyArgs(phone: _phone.text, sentTo: r['sentTo'] as String, devCode: r['devCode'] as String?, resendIn: r['resendInSeconds'] as int? ?? 30));
+      context.push('/verify',
+          extra: VerifyArgs(phone: _phone.text, sentTo: r['sentTo'] as String, devCode: r['devCode'] as String?, resendIn: r['resendInSeconds'] as int? ?? 30, fleet: _fleet));
     } on ApiError catch (e) {
-      setState(() => _apiError = e.message);
+      setState(() {
+        _apiError = e.message;
+        // This number belongs to a fleet: switch to that sign-in so the next tap works.
+        if (e.code == 'USE_FLEET_SIGN_IN') _fleet = true;
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -68,7 +76,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         Padding(
           padding: const EdgeInsets.all(20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Txt.title('Sign in or create your account'),
+            Txt.title(_fleet ? 'Spoke partner driver' : 'Sign in or create your account'),
+            if (_fleet) ...[
+              const SizedBox(height: 4),
+              const Txt.small('Use the number your fleet owner added on the PrimeCabs partner site.'),
+            ],
             const SizedBox(height: 16),
             PcField(
               label: 'Mobile number',
@@ -87,6 +99,22 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             Btn('Send code', icon: Icons.sms_outlined, loading: _busy, onPressed: _send),
             const SizedBox(height: 12),
             const Txt.caption("We'll send a 6-digit code by SMS. Standard SMS charges may apply.", align: TextAlign.center),
+            const SizedBox(height: 24),
+            const Divider(),
+            const SizedBox(height: 12),
+            Btn(
+              _fleet ? 'I drive my own car' : 'Spoke partner driver',
+              kind: BtnKind.secondary,
+              icon: _fleet ? Icons.person_outline : Icons.groups_outlined,
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        _fleet = !_fleet;
+                        _apiError = null;
+                      }),
+            ),
+            const SizedBox(height: 6),
+            Txt.caption(_fleet ? 'Back to the sign-in for drivers with their own car.' : 'For drivers of a fleet owner in a PrimeCabs town.', align: TextAlign.center),
           ]),
         ),
       ]),

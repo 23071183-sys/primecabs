@@ -49,11 +49,19 @@ class HomeScreen extends ConsumerWidget {
             const StatusChip('Verified', tone: Tone.success, icon: Icons.verified_user),
           ]),
           const SizedBox(height: 16),
-          Row(children: [
-            stat('Earned, last 7 days', earnings?.last7Days),
-            const SizedBox(width: 8),
-            stat('From upcoming bookings', earnings?.upcoming),
-          ]),
+          // A fleet driver is paid by their owner, so the app shows no money to them.
+          if (me?.fleet != null)
+            Row(children: [
+              Icon(Icons.groups_outlined, size: 18, color: Colors.white.withValues(alpha: 0.75)),
+              const SizedBox(width: 6),
+              Expanded(child: Txt.small('You drive for ${me!.fleet!.partnerName}', color: Colors.white.withValues(alpha: 0.85))),
+            ])
+          else
+            Row(children: [
+              stat('Earned, last 7 days', earnings?.last7Days),
+              const SizedBox(width: 8),
+              stat('From upcoming bookings', earnings?.upcoming),
+            ]),
         ]),
       ),
       Expanded(
@@ -64,10 +72,16 @@ class HomeScreen extends ConsumerWidget {
           },
           children: [
             if (me != null && !hasApprovedVehicle)
-              const PcBanner(tone: Tone.warning, title: 'No approved vehicle', body: "Your vehicle is waiting for review. You can publish rides once it's approved.")
+              PcBanner(
+                tone: Tone.warning,
+                title: 'No approved vehicle',
+                body: me.isFleet ? '${me.fleet!.partnerName} hasn\'t given you an approved car yet.' : "Your vehicle is waiting for review. You can publish rides once it's approved.",
+              )
+            else if (me != null && !me.canPublish)
+              PcBanner(tone: Tone.info, body: '${me.fleet!.partnerName} publishes your rides. They appear below.')
             else
               Btn('Publish a ride', icon: Icons.add_circle, onPressed: () => context.push('/publish')),
-            if (me != null && hasApprovedVehicle)
+            if (me != null && hasApprovedVehicle && !me.isFleet)
               Btn('Host rental service', icon: Icons.car_rental, kind: BtnKind.secondary, onPressed: () => context.push('/rentals')),
             const Txt.label('Upcoming'),
             ...rides.when(

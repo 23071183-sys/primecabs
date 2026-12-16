@@ -21,6 +21,7 @@ import {
   adminSetDriverStatus,
 } from "../services/drivers.js";
 import { retryRefund } from "../services/refunds.js";
+import { adminAddPayout, adminGetPartner, adminListPartners, adminSetCommission, adminSetPartnerStatus, commissionInput, partnerDecision, payoutInput } from "../services/partners.js";
 import { adminListings, adminPauseListing } from "../services/rentalListings.js";
 import { adminGetRequest, adminListRequests, adminRequestQuery, cancelTripRequest } from "../services/tripRequests.js";
 import { approveRide, cancelRide, rejectRide } from "../services/rides.js";
@@ -108,6 +109,28 @@ export async function adminRoutes(r: FastifyInstance) {
   });
 
   // ---- Drivers and documents ----
+
+  // ---- Spoke partners (fleet owners). Location admins see partners in their towns.
+  r.get("/partners", async (req) => {
+    const a = await requireAdmin(req, "partners.read");
+    const q = parse(z.object({ status: z.enum(["PENDING", "APPROVED", "REJECTED", "SUSPENDED"]).optional() }), req.query);
+    return adminListPartners({ ...q, cityIds: a.cityIds });
+  });
+  r.get("/partners/:id", async (req) => adminGetPartner(id(req), (await requireAdmin(req, "partners.read")).cityIds));
+  for (const action of ["approve", "reject", "suspend", "reinstate"] as const) {
+    r.post(`/partners/:id/${action}`, async (req) => {
+      const a = await requireAdmin(req, "partners.review");
+      return adminSetPartnerStatus(id(req), action, a, parse(partnerDecision, req.body ?? {}).reason, req.ip);
+    });
+  }
+  r.put("/partners/:id/commission", async (req) => {
+    const a = await requireAdmin(req, "partners.review");
+    return adminSetCommission(id(req), parse(commissionInput, req.body).percent, a, req.ip);
+  });
+  r.post("/partners/:id/payouts", async (req, reply) => {
+    const a = await requireAdmin(req, "partners.payouts");
+    return reply.status(201).send(await adminAddPayout(id(req), parse(payoutInput, req.body), a, req.ip));
+  });
 
   r.get("/drivers", async (req) => {
     const a = await requireAdmin(req, "drivers.read");

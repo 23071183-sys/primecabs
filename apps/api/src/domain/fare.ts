@@ -13,6 +13,8 @@ export interface PriceInput {
   plateType: PlateType;
   gst: Settings["gst"];
   commission: Settings["commission"];
+  /** A spoke partner's car: PrimeCabs keeps this share instead of the usual commission. */
+  partnerCommissionBp?: number | null;
 }
 
 export interface PriceBreakdown {
@@ -26,10 +28,22 @@ export interface PriceBreakdown {
   gstRateBp: number;
   gstAmount: number;
   netAmount: number; // total minus GST: the fare the commission is taken from
-  commissionModel: "FLAT" | "BY_PLATE";
+  commissionModel: CommissionModel;
   commissionRateBp: number;
   commissionAmount: number;
   driverEarning: number;
+}
+
+export type CommissionModel = "FLAT" | "BY_PLATE" | "PARTNER";
+
+/** The partner's share for a fleet car (the vehicle includes `partner: { select: { commissionBp } }`), else null. */
+export const partnerBp = (v: { partner?: { commissionBp: number } | null }) => v.partner?.commissionBp ?? null;
+
+/** Commission rate for a car: its spoke partner's, or the usual one by plate type. */
+export function commissionFor(commission: Settings["commission"], plateType: PlateType, partnerCommissionBp?: number | null) {
+  return partnerCommissionBp != null
+    ? { model: "PARTNER" as CommissionModel, rateBp: partnerCommissionBp }
+    : { model: commission.model as CommissionModel, rateBp: commissionRateBp(commission, plateType) };
 }
 
 export function commissionRateBp(commission: Settings["commission"], plateType: PlateType): number {
@@ -63,7 +77,7 @@ export function priceBooking(input: PriceInput): PriceBreakdown {
   }
   const netAmount = total - gstAmount;
 
-  const rateBp = commissionRateBp(input.commission, input.plateType);
+  const { model, rateBp } = commissionFor(input.commission, input.plateType, input.partnerCommissionBp);
   const commissionAmount = applyBp(netAmount, rateBp);
 
   return {
@@ -77,7 +91,7 @@ export function priceBooking(input: PriceInput): PriceBreakdown {
     gstRateBp,
     gstAmount,
     netAmount,
-    commissionModel: input.commission.model,
+    commissionModel: model,
     commissionRateBp: rateBp,
     commissionAmount,
     driverEarning: netAmount - commissionAmount,

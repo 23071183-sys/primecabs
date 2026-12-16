@@ -1,6 +1,6 @@
 // JWT sign-in for the three apps and role checks for admin staff.
 import jwt from "@fastify/jwt";
-import type { AdminRole } from "@prisma/client";
+import type { AdminRole, Partner } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import fp from "fastify-plugin";
 import { config } from "../config.js";
@@ -8,7 +8,7 @@ import { prisma } from "../db.js";
 import { forbidden, unauthorized } from "../errors.js";
 
 export type TokenPayload =
-  | { sub: string; kind: "customer" | "driver" }
+  | { sub: string; kind: "customer" | "driver" | "partner" }
   | { sub: string; kind: "admin"; role: AdminRole };
 
 declare module "@fastify/jwt" {
@@ -35,6 +35,9 @@ export const permissions = {
   "settings.write": [],
   "admins.manage": [],
   "audit.read": [],
+  "partners.read": ["LOCATION_ADMIN", "SUPPORT", "ACCOUNTANT"],
+  "partners.review": ["LOCATION_ADMIN"],
+  "partners.payouts": ["ACCOUNTANT"],
 } as const satisfies Record<string, readonly AdminRole[]>;
 
 export type Permission = keyof typeof permissions;
@@ -72,6 +75,26 @@ export async function requireUser(req: FastifyRequest, kind: "customer" | "drive
   if (!u) throw unauthorized();
   if (u.status === "BLOCKED") throw forbidden("This account is blocked. Contact support.");
   return req.user.sub;
+}
+
+/**
+ * A spoke partner's request. The token's sub is the owner's user id (phone verified at sign-up).
+ * approved=true (the default) also needs an APPROVED partner; false allows pending, rejected and unregistered owners
+ * (sign-up and the status screen).
+ */
+export async function requirePartner(req: FastifyRequest, opts: { approved?: false }): Promise<{ userId: string; partner: Partner | null }>;
+export async function requirePartner(req: FastifyRequest, opts?: { approved?: true }): Promise<{ userId: string; partner: Partner }>;
+export async function requirePartner(req: FastifyRequest, opts: { approved?: boolean } = {}) {
+  await verify(req);
+  if (req.user.kind !== "partner") throw forbidden();
+  const u = await prisma.user.findUnique({ where: { id: req.user.sub }, include: { partner: true } });
+  if (!u || u.role !== "PARTNER") throw unauthorized();
+  if (u.status === "BLOCKED") throw forbidden("This account is blocked. Contact support.");
+  if (opts.approved !== false) {
+    if (!u.partner) throw forbidden("Finish signing up first", "PARTNER_NOT_REGISTERED");
+    if (u.partner.status !== "APPROVED") throw forbidden("Your partner account isn't approved yet", "PARTNER_NOT_APPROVED");
+  }
+  return { userId: u.id, partner: u.partner };
 }
 
 export async function requireAdmin(req: FastifyRequest, permission?: Permission): Promise<AdminContext> {

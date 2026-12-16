@@ -2,17 +2,19 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { indianMobile } from "../domain/validators.js";
 import { parse } from "../errors.js";
-import { permissionsFor, requireAdmin, requireUser } from "../plugins/auth.js";
+import { permissionsFor, requireAdmin, requirePartner, requireUser } from "../plugins/auth.js";
 import { adminLogin, requestOtp, verifyOtp } from "../services/auth.js";
 
 const APP_TOKEN_DAYS = "30d";
 const ADMIN_TOKEN_HOURS = "12h";
+export const PARTNER_TOKEN_HOURS = "12h";
 const app = z.enum(["customer", "driver"]);
 
 export async function authRoutes(r: FastifyInstance) {
   r.post("/otp/request", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req) => {
-    const body = parse(z.object({ phone: indianMobile, app }), req.body);
-    return requestOtp(body.phone, body.app, req.ip);
+    // fleet (driver app): true from the "Spoke partner driver" sign-in, false from the normal one; older apps omit it.
+    const body = parse(z.object({ phone: indianMobile, app, fleet: z.boolean().optional() }), req.body);
+    return requestOtp(body.phone, body.app, req.ip, body.app === "driver" ? body.fleet : undefined);
   });
 
   r.post("/otp/verify", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
@@ -29,6 +31,10 @@ export async function authRoutes(r: FastifyInstance) {
     if (kind === "admin") {
       const admin = await requireAdmin(req);
       return { token: r.jwt.sign({ sub: admin.id, kind: "admin", role: admin.role }, { expiresIn: ADMIN_TOKEN_HOURS }) };
+    }
+    if (kind === "partner") {
+      const { userId } = await requirePartner(req, { approved: false });
+      return { token: r.jwt.sign({ sub: userId, kind: "partner" }, { expiresIn: PARTNER_TOKEN_HOURS }) };
     }
     const id = await requireUser(req, kind === "driver" ? "driver" : "customer");
     return { token: r.jwt.sign({ sub: id, kind: kind === "driver" ? "driver" : "customer" }, { expiresIn: APP_TOKEN_DAYS }) };

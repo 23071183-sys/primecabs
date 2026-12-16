@@ -10,6 +10,7 @@ The Render side is described in [`render.yaml`](../render.yaml), so Render creat
 | `primecabs-api` | Fastify API. Runs migrations and the seed each time it starts | Render, free, Singapore | $0 |
 | `primecabs` (Neon project) | PostgreSQL. Also holds uploaded driver documents | Neon, free, AWS Singapore | $0 |
 | `primecabs-admin` | Admin portal (static site) | Render, free | $0 |
+| `primecabs-partner` | Spoke partner site for fleet owners (static site) | Render, free | $0 |
 
 Every push to `main` deploys automatically.
 
@@ -39,7 +40,7 @@ In Render: **primecabs-api → Environment** → set `DATABASE_URL` to that stri
 4. Click **Apply**. The first build and start take about 5 to 10 minutes. When `primecabs-api` shows **Live**, open `https://primecabs-api.onrender.com/health`. It should show `{"ok":true}`.
 5. Open the admin portal at `https://primecabs-admin.onrender.com` and sign in with ADMIN_EMAIL / ADMIN_PASSWORD.
 
-If Render gives a service a different address (e.g. `primecabs-api-x1y2.onrender.com` when the name is taken), put the real addresses in `render.yaml` (`CORS_ORIGINS` on the API, `VITE_API_URL` on the admin site), push, and use them in the steps below. They are written out because Render's `fromService` host is the internal name, which browsers can't reach.
+If Render gives a service a different address (e.g. `primecabs-api-x1y2.onrender.com` when the name is taken), put the real addresses in `render.yaml` (`CORS_ORIGINS` on the API, `VITE_API_URL` on the admin and partner sites), push, and use them in the steps below. They are written out because Render's `fromService` host is the internal name, which browsers can't reach.
 
 ## Point the mobile apps at the hosted API
 
@@ -62,7 +63,7 @@ Then `npm run driver:start` and scan the QR code with Expo Go. Testers' phones n
 
 ## Demo data on the hosted server
 
-`SEED_DEMO=true` creates the same demo drivers, ride, customer and staff accounts as locally (see the README). The demo staff accounts use ADMIN_PASSWORD. Set `SEED_DEMO=false` in Render before any real use.
+`SEED_DEMO=true` creates the same demo drivers, ride, customer and staff accounts as locally (see the README). The demo staff accounts and the demo spoke partner (`partner@primecabs.local` on https://primecabs-partner.onrender.com) use ADMIN_PASSWORD. Set `SEED_DEMO=false` in Render before any real use.
 
 ## Going live later
 

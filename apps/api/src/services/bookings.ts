@@ -3,7 +3,7 @@ import type { Booking, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma, type Tx } from "../db.js";
 import { BOOKING_SEQ_START, checkBookable, formatBookingCode, holdExpiresAt } from "../domain/booking.js";
-import { priceBooking, type PriceBreakdown } from "../domain/fare.js";
+import { partnerBp, priceBooking, type PriceBreakdown } from "../domain/fare.js";
 import { pickUniqueCodes } from "../domain/otp.js";
 import { computeRefund, type CancelledBy } from "../domain/refund.js";
 import type { Settings } from "../domain/settings.js";
@@ -40,7 +40,7 @@ type StopInput = z.infer<typeof stop>;
 
 const rideForBooking = {
   route: { include: { fromCity: { include: { pickupPoints: true } }, toCity: { include: { pickupPoints: true } } } },
-  vehicle: { include: { vehicleType: true } },
+  vehicle: { include: { vehicleType: true, partner: { select: { commissionBp: true } } } },
   driver: { select: { status: true } },
 } satisfies Prisma.RideInclude;
 
@@ -86,6 +86,7 @@ function price(ride: RideForBooking, seats: number, pickup: StopInput, drop: Sto
     plateType: ride.vehicle.plateType,
     gst: settings.gst,
     commission: settings.commission,
+    partnerCommissionBp: partnerBp(ride.vehicle),
   });
   return { breakdown, pickup: p, drop: d };
 }
@@ -125,8 +126,11 @@ async function nextBookingCode(tx: Tx, now: Date): Promise<string> {
   return formatBookingCode(now, rows[0]!.lastSeq);
 }
 
-/** Creates a HELD booking and reserves its seats for the hold time (default 5 minutes). */
-export async function createBooking(customerId: string, input: z.infer<typeof bookingInput>) {
+/**
+ * Creates a HELD booking and reserves its seats for the hold time (default 5 minutes).
+ * byPartnerId: a spoke partner booking for a walk-in customer, who needs only a name on file.
+ */
+export async function createBooking(customerId: string, input: z.infer<typeof bookingInput>, byPartnerId?: string) {
   if (input.passengers.length !== input.seats) {
     throw badRequest("PASSENGER_COUNT_MISMATCH", `Add details for all ${input.seats} travellers`);
   }
@@ -135,7 +139,7 @@ export async function createBooking(customerId: string, input: z.infer<typeof bo
 
   const customer = await prisma.user.findUniqueOrThrow({ where: { id: customerId } });
   if (customer.status !== "ACTIVE") throw forbidden("Your account is blocked. Contact support.");
-  if (!customer.name || !customer.email || !customer.age || !customer.gender) {
+  if (byPartnerId ? !customer.name : !customer.name || !customer.email || !customer.age || !customer.gender) {
     throw badRequest("PROFILE_INCOMPLETE", "Complete your profile (name, email, age and gender) before booking");
   }
 
@@ -165,6 +169,7 @@ export async function createBooking(customerId: string, input: z.infer<typeof bo
       data: {
         code,
         customerId,
+        bookedByPartnerId: byPartnerId ?? null,
         rideId: ride.id,
         seats: input.seats,
         pickupPointId: pickup.pointId,
@@ -276,7 +281,7 @@ export async function confirmPayment(args: {
 }
 
 export interface Actor {
-  type: "CUSTOMER" | "DRIVER" | "ADMIN";
+  type: "CUSTOMER" | "DRIVER" | "PARTNER" | "ADMIN";
   id: string;
 }
 

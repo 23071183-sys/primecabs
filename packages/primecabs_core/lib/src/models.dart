@@ -79,7 +79,8 @@ class DriverMe {
         upiId = (j['bank'] as Json)['upiId'] as String?,
         vehicles = _list(j['vehicles'], Vehicle.fromJson),
         documents = _list((j['documents'] as Json)['items'], ChecklistItem.fromJson),
-        missingDocuments = _list((j['documents'] as Json)['missing'], ChecklistItem.fromJson);
+        missingDocuments = _list((j['documents'] as Json)['missing'], ChecklistItem.fromJson),
+        fleet = j['fleet'] == null ? null : DriverFleet.fromJson(j['fleet'] as Json);
 
   final String id, phone;
   final DriverStatus status;
@@ -88,8 +89,27 @@ class DriverMe {
   final List<Vehicle> vehicles;
   final List<ChecklistItem> documents, missingDocuments;
 
+  /// Set when the driver drives for a spoke partner (fleet owner), who manages the cars, fares and pay.
+  final DriverFleet? fleet;
+
   List<Vehicle> get approvedVehicles => vehicles.where((v) => v.status == ReviewStatus.approved).toList();
   bool get hasPayout => bankLast4 != null || upiId != null;
+  bool get isFleet => fleet != null;
+
+  /// Fleet drivers publish only when their owner allows it.
+  bool get canPublish => fleet?.canPublishRides ?? true;
+
+  /// Documents the driver uploads themself: a fleet driver's own papers only (the owner uploads the cars').
+  List<ChecklistItem> get myMissingDocuments => isFleet ? missingDocuments.where((d) => d.vehicleId == null).toList() : missingDocuments;
+}
+
+class DriverFleet {
+  DriverFleet.fromJson(Json j)
+      : partnerId = j['partnerId'] as String,
+        partnerName = j['partnerName'] as String,
+        canPublishRides = j['canPublishRides'] as bool? ?? false;
+  final String partnerId, partnerName;
+  final bool canPublishRides;
 }
 
 class PickupPoint {
@@ -255,8 +275,12 @@ class ReferenceFare {
         fareMin = (j['fareRange'] as Json?)?['min'] as int?,
         fareMax = (j['fareRange'] as Json?)?['max'] as int?,
         passengerSeats = j['passengerSeats'] as int,
+        fleetSeatFare = j['fleetSeatFare'] as int?,
         perSeat = _opt(j['perSeat'], PerSeatEstimate.fromJson);
   final int? referenceSeatFare;
+
+  /// A fleet car's seat fare on this route, set by its owner (null until they set one). The driver can't change it.
+  final int? fleetSeatFare;
 
   /// PrimeCabs' fare range per seat: a fare inside it goes live without review. Null when none is set.
   final int? fareMin, fareMax;

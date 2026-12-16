@@ -72,10 +72,14 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
     _debounce = Timer(const Duration(milliseconds: 400), () => setState(() => _debouncedFare = paiseFromInput(v)));
   }
 
+  /// Fleet drivers publish at their owner's fare (from the reference-fare answer), not a typed one.
+  bool _fleet = false;
+  int? _fleetFare;
+
   Future<void> _save(Departure dep) async {
     setState(() => _touched = true);
-    final fare = paiseFromInput(_fare.text);
-    if (_routeId == null || _vehicleId == null || dep is! DepartureOk || fare == null || fare < 5000) return;
+    final fare = _fleet ? _fleetFare : paiseFromInput(_fare.text);
+    if (_routeId == null || _vehicleId == null || dep is! DepartureOk || fare == null || (!_fleet && fare < 5000)) return;
     setState(() {
       _busy = true;
       _apiError = null;
@@ -85,7 +89,8 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
       final body = {
         'departureAt': dep.at.toIso8601String(),
         'totalSeats': _seats,
-        'seatFare': fare,
+        // A fleet ride keeps the fare it was published at when edited; the owner sets fares.
+        if (!(_fleet && widget.editRideId != null)) 'seatFare': fare,
         if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
       };
       if (widget.editRideId != null) {
@@ -157,6 +162,15 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
     if (loading) {
       return Scaffold(appBar: AppBar(title: const Text('Publish a ride')), body: PcScreen(children: [for (var i = 0; i < 4; i++) const Skeleton(height: 64)]));
     }
+    _fleet = me.isFleet;
+    if (_fleet && !me.canPublish) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Publish a ride')),
+        body: PcScreen(children: [
+          PcBanner(tone: Tone.info, title: '${me.fleet!.partnerName} publishes your rides', body: 'Ask your fleet owner to give you publishing access on the PrimeCabs partner site.'),
+        ]),
+      );
+    }
     if (vehicles.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Publish a ride')),
@@ -168,16 +182,19 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
     final route = routes.where((r) => r.id == _routeId).firstOrNull;
     final days = nextDays((config?.bookingHorizonDays ?? 30).clamp(1, 30));
     final dep = departureFrom(_date, _hour, _minute, now: DateTime.now(), cutoffMinutes: config?.bookingCutoffMinutes ?? 15);
-    final fare = paiseFromInput(_fare.text);
+    final ref0 = _routeId != null && _vehicleId != null ? ref.watch(referenceFareProvider((routeId: _routeId!, vehicleId: _vehicleId!, seatFare: _debouncedFare))) : null;
+    final refFare = ref0?.value;
+    _fleetFare = refFare?.fleetSeatFare;
+    final fare = _fleet ? _fleetFare : paiseFromInput(_fare.text);
     final errors = {
       'route': _routeId == null ? 'Choose your route' : null,
       'vehicle': _vehicleId == null ? 'Choose a vehicle' : null,
       'when': dep is DepartureError ? dep.message : null,
-      'fare': fare == null || fare < 5000 ? 'Enter a fare per seat of at least ₹50' : (fare > 100000 ? 'That fare looks too high' : null),
+      'fare': _fleet
+          ? (fare == null ? '${me.fleet!.partnerName} hasn\'t set a fare for this route yet' : null)
+          : (fare == null || fare < 5000 ? 'Enter a fare per seat of at least ₹50' : (fare > 100000 ? 'That fare looks too high' : null)),
     };
     String? show(String k) => _touched ? errors[k] : null;
-    final ref0 = _routeId != null && _vehicleId != null ? ref.watch(referenceFareProvider((routeId: _routeId!, vehicleId: _vehicleId!, seatFare: _debouncedFare))) : null;
-    final refFare = ref0?.value;
     final est = refFare?.perSeat;
     // Inside PrimeCabs' range the ride goes live at once; otherwise it's reviewed first.
     final autoApproved = fare != null && refFare != null && refFare.inRange(fare);
@@ -194,7 +211,10 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
             error: show('route'),
             onChanged: (v) => widget.editRideId == null ? setState(() => _routeId = v) : null,
             options: [
-              for (final r in widget.editRideId == null ? routes : routes.where((r) => r.id == _routeId))
+              for (final r in widget.editRideId == null
+                  // A fleet runs routes to and from its owner's town, where the owner sets fares.
+                  ? routes.where((r) => !_fleet || r.fromCityId == me.homeCityId || r.toCityId == me.homeCityId)
+                  : routes.where((r) => r.id == _routeId))
                 ChoiceOption(r.id, '${cityName(r.fromCityId)} → ${cityName(r.toCityId)}', hint: '${r.distanceKm} km · ${duration(r.durationMinutes)}'),
             ],
           ),
@@ -281,6 +301,24 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
           ]),
           if (vehicle != null)
             PcStepper(label: 'Seats for passengers', value: _seats, min: 1, max: capacity, onChanged: (v) => setState(() => _seats = v), hint: 'Your ${vehicle.model} can take up to $capacity.'),
+          if (_fleet)
+            PcCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Txt.label('Fare per seat'),
+                const SizedBox(height: 4),
+                if (_routeId == null || _vehicleId == null)
+                  const Txt.small('Choose the route to see the fare.')
+                else if (ref0?.isLoading ?? false)
+                  const Skeleton(height: 24, width: 80)
+                else if (fare == null)
+                  Txt.small(errors['fare']!, color: c.warning)
+                else ...[
+                  Txt.h2(inr(fare)),
+                  Txt.small('Set by ${me.fleet!.partnerName}'),
+                ],
+              ]),
+            )
+          else
           PcField(
             label: 'Fare per seat',
             controller: _fare,
@@ -296,7 +334,7 @@ class _PublishScreenState extends ConsumerState<PublishScreen> {
                     : 'PrimeCabs range for this route: ${_rangeLabel(refFare)}. A fare inside it goes live straight away; others are reviewed first.',
             onChanged: _onFareChanged,
           ),
-          if (est != null && fare != null)
+          if (est != null && fare != null && !_fleet)
             PcCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Txt.label('Per seat'),

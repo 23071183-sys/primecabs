@@ -16,7 +16,8 @@ class AccountScreen extends ConsumerWidget {
     final me = ref.watch(meProvider).value;
     final config = ref.watch(configProvider).value;
     if (me == null) return const Scaffold(body: Center(child: CircularProgressIndicator(color: Brand.teal)));
-    final missing = me.missingDocuments.length;
+    final missing = me.myMissingDocuments.length;
+    final fleet = me.fleet;
 
     Widget section(List<Widget> rows) => PcCard(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -38,6 +39,16 @@ class AccountScreen extends ConsumerWidget {
             ),
           ]),
         ),
+        if (fleet != null) ...[
+          const Txt.label('Your fleet'),
+          section([
+            ListRow(
+              icon: Icons.groups_outlined,
+              title: fleet.partnerName,
+              subtitle: fleet.canPublishRides ? 'Owns your car, sets fares and pays you. You can publish rides.' : 'Owns your car, sets fares, publishes your rides and pays you.',
+            ),
+          ]),
+        ],
         const Txt.label('Vehicles'),
         section([
           for (final v in me.vehicles)
@@ -49,9 +60,10 @@ class AccountScreen extends ConsumerWidget {
                 switch (v.status) { ReviewStatus.approved => 'Approved', ReviewStatus.rejected => 'Rejected', _ => 'In review' },
                 tone: switch (v.status) { ReviewStatus.approved => Tone.success, ReviewStatus.rejected => Tone.danger, _ => Tone.warning },
               ),
-              onTap: () => context.push('/onboarding/vehicle?id=${v.id}'),
+              onTap: fleet != null ? null : () => context.push('/onboarding/vehicle?id=${v.id}'),
             ),
-          ListRow(icon: Icons.add_circle_outline, title: 'Add another vehicle', onTap: () => context.push('/onboarding/vehicle')),
+          if (fleet == null) ListRow(icon: Icons.add_circle_outline, title: 'Add another vehicle', onTap: () => context.push('/onboarding/vehicle')),
+          if (fleet != null && me.vehicles.isEmpty) ListRow(icon: Icons.directions_car_outlined, title: 'No car yet', subtitle: '${fleet.partnerName} gives you a car'),
         ]),
         const Txt.label('Profile'),
         section([
@@ -62,13 +74,13 @@ class AccountScreen extends ConsumerWidget {
             trailing: missing > 0 ? const StatusChip('Action needed', tone: Tone.warning) : null,
             onTap: () => context.push('/onboarding/documents'),
           ),
-          ListRow(
+          if (fleet == null) ListRow(
             icon: Icons.account_balance_wallet_outlined,
             title: 'Payout details',
             subtitle: me.bankLast4 != null ? 'Bank account ••${me.bankLast4}' : (me.upiId != null ? 'UPI ${me.upiId}' : 'Not added'),
             onTap: () => context.push('/onboarding/payout'),
           ),
-          ListRow(icon: Icons.person_outline, title: 'Your details', subtitle: 'Name, age, home city', onTap: () => context.push('/onboarding/profile')),
+          ListRow(icon: Icons.person_outline, title: 'Your details', subtitle: fleet != null ? 'Name and age' : 'Name, age, home city', onTap: () => context.push('/onboarding/profile')),
         ]),
         if (config != null) ...[
           const Txt.label('Help'),

@@ -60,8 +60,22 @@ export const withinRange = (fare: number, range: { min: number; max: number } | 
 
 const AUTO_REASON = "Within the PrimeCabs fare range";
 
-export async function createRide(userId: string, input: z.infer<typeof rideInput>) {
+/** The fleet's fare for a route and car type; fleet rides are always published at it. */
+export async function fleetFare(partnerId: string, routeId: string, vehicleTypeId: string, vehicleTypeName: string) {
+  const f = await prisma.partnerFare.findUnique({ where: { partnerId_routeId_vehicleTypeId: { partnerId, routeId, vehicleTypeId } } });
+  if (!f) throw badRequest("NO_FLEET_FARE", `Your fleet owner hasn't set a fare for a ${vehicleTypeName} on this route yet`);
+  return f.seatFare;
+}
+
+/**
+ * byPartner: the driver's fleet owner publishing from the partner website. A fleet driver may publish only when the
+ * owner allows it, and fleet rides always use the owner's fare (input.seatFare is ignored).
+ */
+export async function createRide(userId: string, input: z.infer<typeof rideInput>, byPartner?: { userId: string }) {
   const driver = await approvedDriverForUser(userId);
+  if (driver.partnerId && !byPartner && !driver.canPublishRides) {
+    throw forbidden("Your fleet owner publishes your rides. Ask them for access.", "FLEET_NO_PUBLISH");
+  }
   const settings = await getSettings();
   const vehicle = await prisma.vehicle.findUnique({ where: { id: input.vehicleId }, include: { vehicleType: true } });
   if (!vehicle || vehicle.driverId !== driver.id) throw notFound("Vehicle");
@@ -71,6 +85,7 @@ export async function createRide(userId: string, input: z.infer<typeof rideInput
   }
   const route = await prisma.route.findUnique({ where: { id: input.routeId } });
   if (!route || !route.active) throw notFound("Route");
+  if (driver.partnerId) input = { ...input, seatFare: await fleetFare(driver.partnerId, route.id, vehicle.vehicleTypeId, vehicle.vehicleType.name) };
   assertDepartureAllowed(input.departureAt, settings);
   const arrivalAt = addMinutes(input.departureAt, route.durationMinutes);
   await assertNoOverlap(driver.id, input.departureAt, arrivalAt);
@@ -96,7 +111,7 @@ export async function createRide(userId: string, input: z.infer<typeof rideInput
       },
     },
   });
-  await audit({ actorType: "DRIVER", actorId: userId, action: "ride.published", entity: "ride", entityId: ride.id, after: ride });
+  await audit({ actorType: byPartner ? "PARTNER" : "DRIVER", actorId: byPartner?.userId ?? userId, action: "ride.published", entity: "ride", entityId: ride.id, after: ride });
   if (auto) await audit({ actorType: "SYSTEM", action: "ride.approved", entity: "ride", entityId: ride.id, after: { seatFare: input.seatFare, reason: AUTO_REASON } });
 
   // 2.5: offer the return journey, pre-filled.
@@ -119,6 +134,9 @@ export async function updateRide(userId: string, rideId: string, input: z.infer<
   if (!["PENDING_APPROVAL", "REJECTED", "OPEN"].includes(ride.status)) throw conflict("RIDE_LOCKED", "This ride can no longer be edited");
   const bookings = await prisma.booking.count({ where: { rideId, status: { in: ["HELD", "CONFIRMED", "COMPLETED"] } } });
   if (bookings > 0) throw conflict("RIDE_HAS_BOOKINGS", "This ride has bookings. Cancel it instead if plans changed.");
+  if (driver.partnerId && input.seatFare !== undefined && input.seatFare !== (ride.seatFare ?? ride.proposedSeatFare)) {
+    throw forbidden("Your fleet owner sets the fare", "FLEET_MANAGED");
+  }
 
   const departureAt = input.departureAt ?? ride.departureAt;
   const totalSeats = input.totalSeats ?? ride.totalSeats;

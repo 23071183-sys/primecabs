@@ -1,6 +1,7 @@
 // Phase 2 trip requests: a customer asks for a car (One-way Drop, Rental or seats in a shared car),
 // pays an advance, and the first driver in a matching city who accepts gets the trip.
 // See docs/phase2_plan.md. Money in paise; prices are fixed when the request is created.
+import { partnerBp } from "../domain/fare.js";
 import type { Prisma, TripRequest } from "@prisma/client";
 import { z } from "zod";
 import { fakeCheckoutSuccess, paymentGateway } from "../adapters/payments.js";
@@ -203,10 +204,10 @@ function tripCodes(): { startCode: string; endCode: string } {
   return { startCode, endCode };
 }
 
-/** Creates a request waiting for its advance payment. */
-export async function createTripRequest(customerId: string, input: RequestInput) {
+/** Creates a request waiting for its advance payment. byPartnerId: a spoke partner requesting for a walk-in customer. */
+export async function createTripRequest(customerId: string, input: RequestInput, byPartnerId?: string) {
   const customer = await prisma.user.findUniqueOrThrow({ where: { id: customerId } });
-  if (!customer.name || !customer.email) throw badRequest("PROFILE_INCOMPLETE", "Complete your profile before requesting a car");
+  if (byPartnerId ? !customer.name : !customer.name || !customer.email) throw badRequest("PROFILE_INCOMPLETE", "Complete your profile before requesting a car");
   const settings = await getSettings();
   const r = await resolveRequest(input, settings);
   const now = new Date();
@@ -224,6 +225,7 @@ export async function createTripRequest(customerId: string, input: RequestInput)
       data: {
         code,
         customerId,
+        bookedByPartnerId: byPartnerId ?? null,
         type: input.type,
         fromCityId: input.fromCityId,
         toCityId: input.toCityId ?? null,
@@ -246,7 +248,7 @@ export async function createTripRequest(customerId: string, input: RequestInput)
               listingId: r.listing.id,
               acceptedDriverId: r.listing.driverId,
               acceptedVehicleId: r.listing.vehicleId,
-              ...requestCommission(r.price.netAmount, settings.commission, r.listing.vehicle.plateType),
+              ...requestCommission(r.price.netAmount, settings.commission, r.listing.vehicle.plateType, partnerBp(r.listing.vehicle)),
             }
           : {}),
       },
@@ -625,7 +627,7 @@ export async function expireTripRequests(now = new Date()) {
 async function approvedDriver(userId: string) {
   const driver = await prisma.driver.findUnique({
     where: { userId },
-    include: { vehicles: { where: { status: "APPROVED" }, include: { vehicleType: true } } },
+    include: { vehicles: { where: { status: "APPROVED" }, include: { vehicleType: true, partner: { select: { commissionBp: true } } } } },
   });
   if (!driver) throw notFound("Driver profile");
   if (driver.status !== "APPROVED") throw forbidden("Your profile must be approved before you can take requests");
@@ -650,7 +652,7 @@ type DriverRow = Prisma.TripRequestGetPayload<{ include: typeof driverInclude }>
 function driverView(r: DriverRow, d: ApprovedDriver, settings: Settings, mine: boolean) {
   const vehicles = fittingVehicles(d, r);
   // Earnings depend on the plate type of the car used; show it for the first fitting car.
-  const estimate = vehicles[0] ? requestCommission(r.netAmount, settings.commission, vehicles[0].plateType) : null;
+  const estimate = vehicles[0] ? requestCommission(r.netAmount, settings.commission, vehicles[0].plateType, partnerBp(vehicles[0])) : null;
   // Contact details only once the trip is accepted and paid (a listed car is assigned before it's paid).
   const paid = mine && !!r.paidAt && ["ACCEPTED", "STARTED", "COMPLETED"].includes(r.status);
   const contact = paid && r.status !== "COMPLETED";
@@ -819,7 +821,7 @@ export async function acceptTripRequest(userId: string, id: string, vehicleId: s
         acceptedVehicleId: vehicle.id,
         acceptedAt: now,
         rideId,
-        ...requestCommission(req.netAmount, settings.commission, vehicle.plateType),
+        ...requestCommission(req.netAmount, settings.commission, vehicle.plateType, partnerBp(vehicle)),
       },
     });
     await audit({ actorType: "DRIVER", actorId: userId, action: "request.accepted", entity: "trip_request", entityId: req.id, after: { vehicleId: vehicle.id, rideId } }, tx);

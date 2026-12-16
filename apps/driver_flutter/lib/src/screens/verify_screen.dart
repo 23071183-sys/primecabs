@@ -9,10 +9,11 @@ import 'package:primecabs_ui/primecabs_ui.dart';
 import '../app_state.dart';
 
 class VerifyArgs {
-  const VerifyArgs({required this.phone, required this.sentTo, this.devCode, this.resendIn = 30});
+  const VerifyArgs({required this.phone, required this.sentTo, this.devCode, this.resendIn = 30, this.fleet = false});
   final String phone, sentTo;
   final String? devCode;
   final int resendIn;
+  final bool fleet;
 }
 
 class VerifyScreen extends ConsumerStatefulWidget {
@@ -65,7 +66,7 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
 
   Future<void> _resend() async {
     try {
-      final r = await ref.read(apiProvider).post('/auth/otp/request', {'phone': widget.args.phone, 'app': 'driver'}) as Json;
+      final r = await ref.read(apiProvider).post('/auth/otp/request', {'phone': widget.args.phone, 'app': 'driver', 'fleet': widget.args.fleet}) as Json;
       _code.clear();
       setState(() {
         _wait = r['resendInSeconds'] as int? ?? 30;

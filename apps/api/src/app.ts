@@ -8,6 +8,7 @@ import { adminRoutes } from "./routes/admin.js";
 import { authRoutes } from "./routes/auth.js";
 import { customerRoutes } from "./routes/customer.js";
 import { driverRoutes } from "./routes/driver.js";
+import { partnerRoutes } from "./routes/partner.js";
 import { fileRoutes } from "./routes/files.js";
 import { publicRoutes } from "./routes/public.js";
 import { webhookRoutes } from "./routes/webhooks.js";
@@ -51,6 +52,7 @@ export async function buildApp() {
       await api.register(authRoutes, { prefix: "/auth" });
       await api.register(customerRoutes);
       await api.register(driverRoutes, { prefix: "/driver" });
+      await api.register(partnerRoutes, { prefix: "/partner" });
       await api.register(adminRoutes, { prefix: "/admin" });
       await api.register(webhookRoutes, { prefix: "/webhooks" });
       await api.register(fileRoutes, { prefix: "/files" });

@@ -57,11 +57,12 @@ function dayPrice(kmPerDay: number, perKm: number) {
   return day;
 }
 
-const include = {
-  vehicle: { include: { vehicleType: true } },
+export const listingInclude = {
+  vehicle: { include: { vehicleType: true, partner: { select: { commissionBp: true } } } },
   city: true,
   driver: { include: { user: { select: { name: true, phone: true } } } },
 } satisfies Prisma.RentalListingInclude;
+const include = listingInclude;
 type Row = Prisma.RentalListingGetPayload<{ include: typeof include }>;
 
 const carName = (v: Row["vehicle"]) => `${v.make} ${v.model}`;
@@ -69,7 +70,7 @@ const carName = (v: Row["vehicle"]) => `${v.make} ${v.model}`;
 /** Live: the driver hasn't paused it, PrimeCabs hasn't, and the driver and car are approved. */
 const live = (l: Row) => l.active && !l.pausedByAdmin && l.driver.status === "APPROVED" && l.vehicle.status === "APPROVED";
 
-function view(l: Row) {
+export function listingView(l: Row) {
   return {
     id: l.id,
     vehicle: { id: l.vehicle.id, name: carName(l.vehicle), colour: l.vehicle.colour, year: l.vehicle.year, registrationNo: l.vehicle.registrationNo },
@@ -100,7 +101,7 @@ async function driverFor(userId: string) {
 export async function myListings(userId: string) {
   const d = await driverFor(userId);
   const rows = await prisma.rentalListing.findMany({ where: { driverId: d.id }, include, orderBy: { createdAt: "asc" } });
-  return rows.map(view);
+  return rows.map(listingView);
 }
 
 /** Lists a car for rental from the driver's home city. */
@@ -118,8 +119,8 @@ export async function createListing(userId: string, input: z.infer<typeof listin
     data: { ...rest, ...hostingDates(availableFrom, availableUntil), ratePerDay, description: input.description || null, driverId: d.id, cityId: d.homeCityId },
     include,
   });
-  await audit({ actorType: "DRIVER", actorId: userId, action: "rental_listing.created", entity: "rental_listing", entityId: l.id, after: view(l) });
-  return view(l);
+  await audit({ actorType: "DRIVER", actorId: userId, action: "rental_listing.created", entity: "rental_listing", entityId: l.id, after: listingView(l) });
+  return listingView(l);
 }
 
 /** Price and km changes apply to new bookings only; bookings already made keep their price. */
@@ -138,8 +139,8 @@ export async function updateListing(userId: string, id: string, input: z.infer<t
       : {}),
   };
   const l = await prisma.rentalListing.update({ where: { id }, data, include });
-  await audit({ actorType: "DRIVER", actorId: userId, action: "rental_listing.updated", entity: "rental_listing", entityId: id, before, after: view(l) });
-  return view(l);
+  await audit({ actorType: "DRIVER", actorId: userId, action: "rental_listing.updated", entity: "rental_listing", entityId: id, before, after: listingView(l) });
+  return listingView(l);
 }
 
 // ---------------------------------------------------------------- customer
@@ -174,11 +175,11 @@ export async function searchListings(q: z.infer<typeof rentalSearch>) {
       settings.gst,
       settings.requests.advancePercent,
     );
-    const { registrationNo: _hidden, ...vehicle } = view(l).vehicle; // the number plate is shown once booked
+    const { registrationNo: _hidden, ...vehicle } = listingView(l).vehicle; // the number plate is shown once booked
     return {
       id: l.id,
       vehicle,
-      vehicleType: view(l).vehicleType,
+      vehicleType: listingView(l).vehicleType,
       driverName: l.driver.user.name,
       ratePerDay: l.ratePerDay,
       kmPerDay: l.kmPerDay,
@@ -208,7 +209,7 @@ export async function adminListings(cityIds: string[] | null) {
     include: { ...include, _count: { select: { bookings: { where: { status: { in: ["ACCEPTED", "STARTED", "COMPLETED"] } } } } } },
     orderBy: { createdAt: "desc" },
   });
-  return rows.map((l) => ({ ...view(l), driver: { id: l.driverId, name: l.driver.user.name, phone: l.driver.user.phone }, bookings: l._count.bookings }));
+  return rows.map((l) => ({ ...listingView(l), driver: { id: l.driverId, name: l.driver.user.name, phone: l.driver.user.phone }, bookings: l._count.bookings }));
 }
 
 /** PrimeCabs can take a listing off the customer app (and put it back). Bookings already made stay. */
@@ -217,5 +218,5 @@ export async function adminPauseListing(id: string, adminId: string, paused: boo
   if (!before || (cityIds && !cityIds.includes(before.cityId))) throw notFound("Listing");
   const l = await prisma.rentalListing.update({ where: { id }, data: { pausedByAdmin: paused, pauseReason: paused ? (reason ?? null) : null }, include });
   await audit({ actorType: "ADMIN", actorId: adminId, action: paused ? "rental_listing.paused" : "rental_listing.resumed", entity: "rental_listing", entityId: id, after: { reason }, ip });
-  return view(l);
+  return listingView(l);
 }

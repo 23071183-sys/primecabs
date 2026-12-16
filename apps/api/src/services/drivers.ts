@@ -42,9 +42,10 @@ const driverInclude = {
   homeCity: true,
   vehicles: { include: { vehicleType: true }, orderBy: { createdAt: "asc" } },
   documents: { include: { documentType: true }, orderBy: { createdAt: "desc" } },
+  partner: { select: { id: true, businessName: true, status: true } },
 } satisfies Prisma.DriverInclude;
 
-type FullDriver = Prisma.DriverGetPayload<{ include: typeof driverInclude }>;
+export type FullDriver = Prisma.DriverGetPayload<{ include: typeof driverInclude }>;
 
 /** Latest document per (type, vehicle). Older uploads are kept for the record but not shown as current. */
 function currentDocuments(d: FullDriver) {
@@ -77,13 +78,13 @@ export async function documentChecklist(d: FullDriver) {
   return { items: all, missing: all.filter((i) => i.required && (!i.documentId || i.status === "REJECTED")) };
 }
 
-async function loadByUser(userId: string) {
+export async function loadByUser(userId: string) {
   const d = await prisma.driver.findUnique({ where: { userId }, include: driverInclude });
   if (!d) throw notFound("Driver profile");
   return d;
 }
 
-function view(d: FullDriver) {
+export function view(d: FullDriver) {
   return {
     id: d.id,
     status: d.status,
@@ -114,7 +115,15 @@ function view(d: FullDriver) {
     })),
     submittedAt: d.submittedAt,
     approvedAt: d.approvedAt,
+    // A spoke partner's driver: the owner manages cars, documents, fares and pay.
+    fleet: d.partner ? { partnerId: d.partner.id, partnerName: d.partner.businessName, canPublishRides: d.canPublishRides } : null,
   };
+}
+
+/** Fleet drivers can't change what their owner manages. */
+export async function assertNotFleet(userId: string, what: string) {
+  const d = await prisma.driver.findUnique({ where: { userId }, select: { partnerId: true } });
+  if (d?.partnerId) throw forbidden(`Your fleet owner manages ${what}`, "FLEET_MANAGED");
 }
 
 export async function getMyDriverProfile(userId: string) {
@@ -148,7 +157,8 @@ export async function updateMyDriverProfile(userId: string, input: z.infer<typeo
   return getMyDriverProfile(userId);
 }
 
-export async function addVehicle(userId: string, input: z.infer<typeof vehicleInput>) {
+/** partnerId: a fleet owner adding the car (it is theirs, assigned to this driver). */
+export async function addVehicle(userId: string, input: z.infer<typeof vehicleInput>, partnerId?: string) {
   const d = await loadByUser(userId);
   if (d.status === "SUSPENDED") throw forbidden("Your account is suspended. Contact support.");
   const type = await prisma.vehicleType.findUnique({ where: { id: input.vehicleTypeId } });
@@ -156,7 +166,7 @@ export async function addVehicle(userId: string, input: z.infer<typeof vehicleIn
   if (await prisma.vehicle.findUnique({ where: { registrationNo: input.registrationNo } })) {
     throw conflict("VEHICLE_EXISTS", "This vehicle number is already registered");
   }
-  const v = await prisma.vehicle.create({ data: { ...input, driverId: d.id } });
+  const v = await prisma.vehicle.create({ data: { ...input, driverId: d.id, partnerId: partnerId ?? null } });
   return v;
 }
 
@@ -214,20 +224,22 @@ export async function uploadDocument(
   return { id: doc.id, status: doc.status, documentType: type.code };
 }
 
-export async function submitForReview(userId: string) {
+/** by: the fleet owner submitting their driver. */
+export async function submitForReview(userId: string, by?: { type: "PARTNER"; id: string }) {
   const d = await loadByUser(userId);
   if (!["DRAFT", "REJECTED"].includes(d.status)) throw conflict("ALREADY_SUBMITTED", "Your profile is already submitted");
   const problems: string[] = [];
   if (!d.user.name) problems.push("your name");
   if (!d.homeCityId) problems.push("your home city");
-  if (!d.bankAccountNoEnc && !d.upiId) problems.push("bank account or UPI ID");
-  if (d.vehicles.length === 0) problems.push("at least one vehicle");
+  // Fleet drivers are paid by their owner and drive the owner's cars.
+  if (!d.partnerId && !d.bankAccountNoEnc && !d.upiId) problems.push("bank account or UPI ID");
+  if (!d.partnerId && d.vehicles.length === 0) problems.push("at least one vehicle");
   const { missing } = await documentChecklist(d);
   for (const m of missing) problems.push(m.label);
   if (problems.length) throw badRequest("ONBOARDING_INCOMPLETE", `Still needed: ${problems.join(", ")}`, { missing: problems });
 
   await prisma.driver.update({ where: { id: d.id }, data: { status: "PENDING", submittedAt: new Date(), rejectionReason: null } });
-  await audit({ actorType: "DRIVER", actorId: userId, action: "driver.submitted", entity: "driver", entityId: d.id });
+  await audit({ actorType: by?.type ?? "DRIVER", actorId: by?.id ?? userId, action: "driver.submitted", entity: "driver", entityId: d.id });
   return getMyDriverProfile(userId);
 }
 
@@ -251,7 +263,7 @@ export async function adminListDrivers(opts: { status?: Driver["status"]; q?: st
     prisma.driver.count({ where }),
     prisma.driver.findMany({
       where,
-      include: { user: true, homeCity: true, vehicles: { include: { vehicleType: true } } },
+      include: { user: true, homeCity: true, vehicles: { include: { vehicleType: true } }, partner: { select: { businessName: true } } },
       orderBy: [{ submittedAt: "asc" }, { createdAt: "desc" }],
       skip: (opts.page - 1) * opts.limit,
       take: opts.limit,
@@ -268,6 +280,7 @@ export async function adminListDrivers(opts: { status?: Driver["status"]; q?: st
       homeCity: d.homeCity?.name ?? null,
       vehicles: d.vehicles.map((v) => `${v.vehicleType.name} · ${v.registrationNo}`),
       submittedAt: d.submittedAt,
+      fleet: d.partner?.businessName ?? null,
     })),
   };
 }

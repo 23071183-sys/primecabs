@@ -1,7 +1,7 @@
 // Phase 2 trip requests (One-way Drop, Rental, shared-seat requests): price, advance, deadlines.
 // Pure functions; the server is the only place request prices are calculated. See docs/phase2_plan.md.
 import { applyBp, toBp } from "./money.js";
-import { commissionRateBp, gstIncludedIn, type PlateType } from "./fare.js";
+import { commissionFor, gstIncludedIn, type PlateType } from "./fare.js";
 import type { Settings } from "./settings.js";
 import { addMinutes, istYYMMDD } from "./time.js";
 
@@ -135,10 +135,10 @@ export function priceRequest(input: PriceRequestInput, gst: Settings["gst"], adv
 }
 
 /** Commission and driver earning for the accepting driver's vehicle (known only at accept). */
-export function requestCommission(netAmount: number, commission: Settings["commission"], plateType: PlateType) {
-  const rateBp = commissionRateBp(commission, plateType);
+export function requestCommission(netAmount: number, commission: Settings["commission"], plateType: PlateType, partnerCommissionBp?: number | null) {
+  const { model, rateBp } = commissionFor(commission, plateType, partnerCommissionBp);
   const commissionAmount = applyBp(netAmount, rateBp);
-  return { commissionModel: commission.model, commissionRateBp: rateBp, commissionAmount, driverEarning: netAmount - commissionAmount };
+  return { commissionModel: model, commissionRateBp: rateBp, commissionAmount, driverEarning: netAmount - commissionAmount };
 }
 
 export type RequestTimingCheck = "OK" | "TOO_SOON" | "TOO_FAR_AHEAD";

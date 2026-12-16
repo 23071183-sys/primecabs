@@ -166,6 +166,8 @@ async function demo(c: Awaited<ReturnType<typeof places>>) {
     status: "APPROVED" | "PENDING";
     vehicle: { typeId: string; reg: string; make: string; model: string; colour: string; plate: "YELLOW" | "WHITE"; year?: number };
     cityId?: string;
+    /** A spoke partner's driver: the partner owns the car and pays the driver. */
+    fleet?: { partnerId: string; canPublishRides: boolean };
   }) => {
     const user = await prisma.user.upsert({
       where: { phone: opts.phone },
@@ -180,7 +182,9 @@ async function demo(c: Awaited<ReturnType<typeof places>>) {
         userId: user.id,
         status: opts.status,
         homeCityId: opts.cityId ?? c.nagpur.id,
-        upiId: `${opts.name.split(" ")[0]!.toLowerCase()}@upi`,
+        upiId: opts.fleet ? null : `${opts.name.split(" ")[0]!.toLowerCase()}@upi`,
+        partnerId: opts.fleet?.partnerId,
+        canPublishRides: opts.fleet?.canPublishRides ?? false,
         submittedAt: new Date(),
         approvedAt: approved ? new Date() : null,
       },
@@ -188,6 +192,7 @@ async function demo(c: Awaited<ReturnType<typeof places>>) {
     const vehicle = await prisma.vehicle.create({
       data: {
         driverId: driver.id,
+        partnerId: opts.fleet?.partnerId,
         vehicleTypeId: opts.vehicle.typeId,
         registrationNo: opts.vehicle.reg,
         make: opts.vehicle.make,
@@ -340,6 +345,104 @@ async function demo(c: Awaited<ReturnType<typeof places>>) {
       },
     });
   }
+
+  await spokePartner(c, hash, makeDriver);
+}
+
+/**
+ * A spoke partner (fleet owner) in Seoni: approved, PrimeCabs keeps 15%. Two fleet drivers (one may publish
+ * rides), a car each, fleet fares on Seoni ↔ Nagpur, and one ride the owner published.
+ * Signs in on the partner site as partner@primecabs.local with ADMIN_PASSWORD.
+ */
+async function spokePartner(
+  c: Awaited<ReturnType<typeof places>>,
+  passwordHash: string,
+  makeDriver: (opts: {
+    phone: string;
+    name: string;
+    status: "APPROVED" | "PENDING";
+    vehicle: { typeId: string; reg: string; make: string; model: string; colour: string; plate: "YELLOW" | "WHITE"; year?: number };
+    cityId?: string;
+    fleet?: { partnerId: string; canPublishRides: boolean };
+  }) => Promise<{ id: string }>,
+) {
+  const owner = await prisma.user.upsert({
+    where: { phone: "+919000000020" },
+    create: { phone: "+919000000020", role: "PARTNER", name: "Rakesh Jaiswal" },
+    update: {},
+  });
+  const partner = await prisma.partner.upsert({
+    where: { userId: owner.id },
+    create: {
+      userId: owner.id,
+      email: "partner@primecabs.local",
+      passwordHash,
+      businessName: "Seoni Travels",
+      contactName: "Rakesh Jaiswal",
+      spokeCityId: c.seoni.id,
+      address: "Near Bus Stand, Barapathar, Seoni",
+      status: "APPROVED",
+      approvedAt: new Date(),
+      commissionBp: 1500,
+      upiId: "seonitravels@upi",
+    },
+    update: {},
+  });
+  const ertiga = await prisma.vehicleType.findUniqueOrThrow({ where: { code: "ERTIGA_7S" } });
+  const sedan = await prisma.vehicleType.findUniqueOrThrow({ where: { code: "SEDAN" } });
+  const mahesh = await makeDriver({
+    phone: "+919000000021",
+    name: "Mahesh Verma",
+    status: "APPROVED",
+    cityId: c.seoni.id,
+    fleet: { partnerId: partner.id, canPublishRides: true },
+    vehicle: { typeId: ertiga.id, reg: "MP22QR1101", make: "Maruti Suzuki", model: "Ertiga", colour: "White", plate: "YELLOW", year: 2023 },
+  });
+  await makeDriver({
+    phone: "+919000000022",
+    name: "Sanjay Bisen",
+    status: "APPROVED",
+    cityId: c.seoni.id,
+    fleet: { partnerId: partner.id, canPublishRides: false },
+    vehicle: { typeId: sedan.id, reg: "MP22ST2202", make: "Maruti Suzuki", model: "Dzire", colour: "Silver", plate: "YELLOW", year: 2022 },
+  });
+
+  // Fleet fares, inside PrimeCabs' ranges so the fleet's rides go live at once.
+  const routes = await prisma.route.findMany({
+    where: { OR: [{ fromCityId: c.seoni.id, toCityId: c.nagpur.id }, { fromCityId: c.nagpur.id, toCityId: c.seoni.id }] },
+  });
+  for (const r of routes) {
+    for (const [vehicleTypeId, fare] of [[ertiga.id, 520], [sedan.id, 480]] as const) {
+      await prisma.partnerFare.upsert({
+        where: { partnerId_routeId_vehicleTypeId: { partnerId: partner.id, routeId: r.id, vehicleTypeId } },
+        create: { partnerId: partner.id, routeId: r.id, vehicleTypeId, seatFare: rupees(fare) },
+        update: {},
+      });
+    }
+  }
+
+  // One ride the owner published: Seoni → Nagpur tomorrow 8:00 AM IST with Mahesh's Ertiga.
+  if (!(await prisma.ride.count({ where: { driverId: mahesh.id } }))) {
+    const vehicle = await prisma.vehicle.findFirstOrThrow({ where: { driverId: mahesh.id } });
+    const route = routes.find((r) => r.fromCityId === c.seoni.id)!;
+    const tomorrowIst = new Date(Date.now() + 330 * 60_000 + 86_400_000).toISOString().slice(0, 10);
+    const departureAt = new Date(`${tomorrowIst}T08:00:00+05:30`);
+    await prisma.ride.create({
+      data: {
+        driverId: mahesh.id,
+        vehicleId: vehicle.id,
+        routeId: route.id,
+        departureAt,
+        arrivalAt: new Date(departureAt.getTime() + route.durationMinutes * 60_000),
+        totalSeats: 6,
+        availableSeats: 6,
+        proposedSeatFare: rupees(520),
+        seatFare: rupees(520),
+        status: "OPEN",
+        fareApprovals: { create: { proposedFare: rupees(520), decision: "APPROVED", approvedFare: rupees(520), decidedAt: new Date() } },
+      },
+    });
+  }
 }
 
 async function main() {
@@ -360,6 +463,7 @@ async function main() {
     drivers: await prisma.driver.count(),
     rides: await prisma.ride.count(),
     rentalListings: await prisma.rentalListing.count(),
+    partners: await prisma.partner.count(),
   };
   console.log("Seed complete:", counts);
 }

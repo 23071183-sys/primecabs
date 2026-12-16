@@ -45,9 +45,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         error: (e, _) => ErrorView(message: errorMessage(e), onRetry: () => ref.invalidate(meProvider)),
         data: (me) {
           redirectIfStatusChanged(context, me, {DriverStatus.draft, DriverStatus.rejected});
-          final docsMissing = me.missingDocuments.length;
+          final docsMissing = me.myMissingDocuments.length;
           final hasVehicle = me.vehicles.isNotEmpty;
-          final steps = [
+          // A fleet driver gives their details and their own papers; the owner handles the car and pay.
+          final fleetSteps = [
+            (Icons.person_outline, 'Your details', '/onboarding/profile', me.name != null && me.age != null,
+                me.name ?? 'Name and age', null),
+            (Icons.description_outlined, 'Your documents', '/onboarding/documents', docsMissing == 0,
+                docsMissing > 0 ? '$docsMissing still to upload' : 'All uploaded', null),
+          ];
+          final steps = me.isFleet ? fleetSteps : [
             (Icons.person_outline, 'Your details', '/onboarding/profile', me.name != null && me.homeCityId != null,
                 me.name != null ? '${me.name}${me.homeCityName != null ? ' · ${me.homeCityName}' : ''}' : 'Name, age and home city', null),
             (Icons.account_balance_wallet_outlined, 'How you get paid', '/onboarding/payout', me.hasPayout,
@@ -69,10 +76,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             children: [
               if (me.status == DriverStatus.rejected && me.rejectionReason != null)
                 PcBanner(tone: Tone.danger, title: 'Please fix and send again', body: me.rejectionReason!),
-              const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Txt.h2('Become a PrimeCabs driver'),
-                SizedBox(height: 6),
-                Txt.small('Your progress is saved after every step. Approval usually happens the same day.'),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Txt.h2(me.isFleet ? 'Join ${me.fleet!.partnerName}' : 'Become a PrimeCabs driver'),
+                const SizedBox(height: 6),
+                Txt.small(me.isFleet
+                    ? 'Your fleet owner adds the car and its papers. Add your details and documents, then send them for review.'
+                    : 'Your progress is saved after every step. Approval usually happens the same day.'),
               ]),
               PcCard(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

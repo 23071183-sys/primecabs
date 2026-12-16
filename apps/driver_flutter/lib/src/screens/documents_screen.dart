@@ -37,11 +37,11 @@ class DocumentsScreen extends ConsumerWidget {
         error: (e, _) => ErrorView(message: errorMessage(e), onRetry: () => ref.invalidate(meProvider)),
         data: (me) {
           final items = me.documents.where((i) => i.required || i.documentId != null).toList();
-          final missing = me.missingDocuments.length;
-          Widget group(List<ChecklistItem> list) => PcCard(
+          final missing = me.myMissingDocuments.length;
+          Widget group(List<ChecklistItem> list, {bool ownerUploads = false}) => PcCard(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Column(children: [
-                  for (var i = 0; i < list.length; i++) ...[if (i > 0) const Divider(), _DocRow(item: list[i])],
+                  for (var i = 0; i < list.length; i++) ...[if (i > 0) const Divider(), _DocRow(item: list[i], ownerUploads: ownerUploads)],
                 ]),
               );
           return PcScreen(
@@ -55,9 +55,10 @@ class DocumentsScreen extends ConsumerWidget {
               group(items.where((i) => i.vehicleId == null).toList()),
               for (final v in me.vehicles) ...[
                 Txt.label('${v.make} ${v.model} · ${v.registrationNo}'),
-                group(items.where((i) => i.vehicleId == v.id).toList()),
+                group(items.where((i) => i.vehicleId == v.id).toList(), ownerUploads: me.isFleet),
               ],
-              if (me.vehicles.isEmpty) Txt.small('Add your vehicle first to see its documents.', color: c.textMuted),
+              if (me.vehicles.isEmpty)
+                Txt.small(me.isFleet ? '${me.fleet!.partnerName} adds your car and its papers.' : 'Add your vehicle first to see its documents.', color: c.textMuted),
             ],
           );
         },
@@ -67,8 +68,11 @@ class DocumentsScreen extends ConsumerWidget {
 }
 
 class _DocRow extends ConsumerWidget {
-  const _DocRow({required this.item});
+  const _DocRow({required this.item, this.ownerUploads = false});
   final ChecklistItem item;
+
+  /// A fleet car's papers: the owner uploads them on the partner site.
+  final bool ownerUploads;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,7 +88,9 @@ class _DocRow extends ConsumerWidget {
           StatusChip(label, tone: tone),
         ]),
         if (item.status == ReviewStatus.rejected && item.rejectReason != null) Padding(padding: const EdgeInsets.only(top: 6), child: Txt.small(item.rejectReason!, color: c.danger)),
-        if (item.status != ReviewStatus.approved) ...[
+        if (item.status != ReviewStatus.approved && ownerUploads)
+          Padding(padding: const EdgeInsets.only(top: 6), child: Txt.small('Your fleet owner uploads this.', color: c.textMuted))
+        else if (item.status != ReviewStatus.approved) ...[
           const SizedBox(height: 8),
           Btn(item.documentId == null ? 'Upload' : 'Replace', kind: BtnKind.secondary, compact: true, icon: Icons.cloud_upload_outlined, onPressed: () => _openUpload(context, ref, item)),
         ],

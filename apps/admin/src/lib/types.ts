@@ -16,7 +16,10 @@ export type Permission =
   | "config.write"
   | "settings.write"
   | "admins.manage"
-  | "audit.read";
+  | "audit.read"
+  | "partners.read"
+  | "partners.review"
+  | "partners.payouts";
 
 export interface AdminMe {
   id: string;
@@ -68,6 +71,8 @@ export interface DriverRow {
   homeCity: string | null;
   vehicles: string[];
   submittedAt: string | null;
+  /** The spoke partner (fleet owner) this driver drives for. */
+  fleet: string | null;
 }
 
 export interface Vehicle {
@@ -86,6 +91,8 @@ export interface Vehicle {
 export interface DriverDetail {
   id: string;
   status: DriverStatus;
+  /** The spoke partner this driver drives for. */
+  fleet: { partnerId: string; partnerName: string; canPublishRides: boolean } | null;
   rejectionReason: string | null;
   name: string | null;
   phone: string;
@@ -393,4 +400,42 @@ export interface RentalListing {
   live: boolean;
   driver: { id: string; name: string | null; phone: string };
   bookings: number;
+}
+
+// ---- Spoke partners (fleet owners)
+
+export type PartnerStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+
+export interface PartnerRow {
+  id: string;
+  status: PartnerStatus;
+  rejectionReason: string | null;
+  businessName: string;
+  contactName: string;
+  email: string;
+  phone: string;
+  address: string;
+  gstin: string | null;
+  spokeCity: { id: string; name: string };
+  commissionPercent: number;
+  bank: { accountName: string | null; accountNoLast4: string | null; ifsc: string | null; upiId: string | null };
+  approvedAt: string | null;
+  createdAt: string;
+  drivers: number;
+  cars: number;
+}
+
+export interface PartnerDetail extends Omit<PartnerRow, "drivers" | "cars"> {
+  drivers: { id: string; name: string | null; phone: string; status: DriverStatus; canPublishRides: boolean; cars: { id: string; registrationNo: string; type: string; status: ReviewStatus }[] }[];
+  cars: { id: string; registrationNo: string; make: string; model: string; type: { name: string }; status: ReviewStatus; driver: { id: string; name: string | null } }[];
+  earnings: {
+    commissionPercent: number;
+    earned: number;
+    last30Days: number;
+    upcoming: number;
+    paidOut: number;
+    balance: number;
+    trips: { kind: string; code: string; at: string; route: string; done: boolean; total: number; primecabs: number; earning: number }[];
+    payouts: { id: string; amount: number; reference: string; paidAt: string }[];
+  };
 }

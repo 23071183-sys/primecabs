@@ -8,12 +8,12 @@ Every error has one shape, with the right HTTP status:
 { "error": { "code": "SEATS_UNAVAILABLE", "message": "Only 2 seats left", "details": { "availableSeats": 2 } } }
 ```
 
-Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and driver tokens last 30 days, admin tokens 12 hours. `POST /auth/refresh` swaps a valid token for a new one.
+Sign-in returns a JWT. Send it as `Authorization: Bearer <token>`. Customer and driver tokens last 30 days, admin and partner tokens 12 hours. `POST /auth/refresh` swaps a valid token for a new one.
 
 ## Auth
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| POST | /auth/otp/request | `{phone, app: customer\|driver}` | 6-digit code, 5 min expiry, 30 s resend, 5 per hour. `devCode` is returned only while the fake SMS sender is on and `NODE_ENV` is not `production` (development and staging). |
+| POST | /auth/otp/request | `{phone, app: customer\|driver, fleet?}` | 6-digit code, 5 min expiry, 30 s resend, 5 per hour. `devCode` is returned only while the fake SMS sender is on and `NODE_ENV` is not `production` (development and staging). Driver app: `fleet: true` is the "Spoke partner driver" sign-in (403 `NOT_IN_FLEET` unless a partner added the number); `fleet: false` sends a fleet driver's number to it with 409 `USE_FLEET_SIGN_IN`. |
 | POST | /auth/otp/verify | `{phone, otp, app}` | → `{token, user, isNewUser, profileComplete}`. 5 tries. A phone number belongs to one app only. |
 | POST | /auth/refresh | — | New token |
 | POST | /auth/admin/login | `{email, password}` | Locks for 15 min after 5 failures |
@@ -60,7 +60,7 @@ A request has a fixed price; the customer pays an advance (`requests.advancePerc
 |---|---|---|
 | GET/PUT | /driver/me | Profile, bank/UPI (account number is stored encrypted), document checklist |
 | POST, PUT | /driver/vehicles, /driver/vehicles/:id | Editing sends the vehicle back for review |
-| POST | /driver/documents | multipart: fields `documentTypeId`, `vehicleId?`, `expiryDate?` **before** `file`. JPG/PNG/PDF, max 5 MB |
+| POST | /driver/documents | multipart: fields `documentTypeId`, `vehicleId?`, `expiryDate?` **before** `file`. JPG/PNG/PDF, max 5 MB. Fleet drivers upload their own papers only (a car's: 403 `FLEET_MANAGED`) |
 | POST | /driver/submit | DRAFT/REJECTED → PENDING once everything required is in |
 | GET | /driver/rides?scope=upcoming\|past | |
 | POST | /driver/rides | `{vehicleId, routeId, departureAt, totalSeats, seatFare}` → PENDING_APPROVAL, plus `returnSuggestion` |
@@ -76,10 +76,41 @@ A request has a fixed price; the customer pays an advance (`requests.advancePerc
 | POST | /driver/requests/:id/accept | `{vehicleId}`. First driver wins; others get 409 `REQUEST_TAKEN`. 409 `DRIVER_BUSY` if it clashes with the driver's rides or trips. A shared-seat request publishes a ride with the remaining seats |
 | POST | /driver/requests/:id/start, /complete | `{otp}`: the customer's start code (from 2 h before pickup), then end code |
 | POST | /driver/requests/:id/cancel | `{reason}`. The customer gets the whole advance back |
-| GET | /driver/reference-fare?routeId&vehicleId&seatFare? | Admin reference fare and fare range (`fareRange: {min,max}` or null; a fare inside it goes live without review) for the route and vehicle type, and a per-seat breakdown at the proposed fare (customer pays, GST, PrimeCabs fee, driver keeps), from the same pricing code as bookings |
+| GET | /driver/reference-fare?routeId&vehicleId&seatFare? | For a fleet car, `fleetSeatFare` is the owner's fare (null if not set) and the breakdown uses it. Otherwise: admin reference fare and fare range (`fareRange: {min,max}` or null; a fare inside it goes live without review) for the route and vehicle type, and a per-seat breakdown at the proposed fare (customer pays, GST, PrimeCabs fee, driver keeps), from the same pricing code as bookings |
 | GET, POST | /driver/rental-listings | The driver's cars listed for rental. Send `kmPerDay` (the minimum a day), `extraKmRate` (price per km, paise), `description`, `active`; `ratePerDay` is worked out as km × price per km (at least ₹500), and extra km are charged at the same price. `availableFrom` and `availableUntil` (IST `YYYY-MM-DD`, both included, or both null for any date) are the hosting dates: customers see and book the car only when the whole rental falls within them. One listing per approved car, in the driver's home city |
 | GET, POST | /driver/requests/:id/messages | Rental chat with the customer (`GET` also marks their messages read; `/unread` gives the count). Open from booking until 3 days after the trip |
 | PUT | /driver/rental-listings/:id | Change the price, km or description, or pause (`active:false`). Bookings already made keep their price |
+
+### Fleet drivers
+A driver a spoke partner added (`fleet` on `GET /driver/me`: `{partnerId, partnerName, canPublishRides}`) drives the partner's car and is paid by the partner. They can't change their town, bank or UPI, cars, car papers or rental listings (403 `FLEET_MANAGED`). `POST /driver/rides` needs `canPublishRides` (else 403 `FLEET_NO_PUBLISH`) and always uses the partner's fare for the route and car type, whatever `seatFare` says (400 `NO_FLEET_FARE` if none); they can't change a ride's fare. Accepting requests works as usual; the trip's earning is the partner's.
+
+## Spoke partner (partner token)
+Fleet owners in a spoke town, on the partner site. PrimeCabs keeps the partner's commission (set per partner by an admin) of each fleet trip's fare after GST; the rest (`driverEarning` on bookings and requests) is the partner's. Everything below except sign-up, `/partner/me` and the auth routes needs an APPROVED partner (else 403 `PARTNER_NOT_APPROVED`).
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | /partner/auth/otp/request, /otp/verify | `{phone}`, then `{phone, otp}` → `{token, registered, phone, partner}`. The token signs in a registered owner, or is used for `/register` |
+| POST | /partner/auth/register | Phone token. `{businessName, contactName, email, password, spokeCityId, address, gstin?}` → PENDING. Spoke towns only; 409 `EMAIL_TAKEN` |
+| POST | /partner/auth/login | `{email, password}`. Locks for 15 min after 5 failures |
+| POST | /partner/auth/reset-password | Phone token. `{password}` |
+| GET/PUT | /partner/me | `{phone, partner}` (any status). PUT: contact name, address, GSTIN, bank (account number stored encrypted) or UPI |
+| GET | /partner/overview | Fleet counts, upcoming rides and car trips, seats sold and earnings, balance, next departures |
+| GET, POST | /partner/drivers | Add a driver by `{phone, name}`: they finish in the driver app with "Spoke partner driver". 409 `IN_OTHER_FLEET` / `INDEPENDENT_DRIVER` |
+| GET, PUT | /partner/drivers/:id | Profile and document checklist. PUT: `{name?, age?, gender?, canPublishRides?}` |
+| POST | /partner/drivers/:id/submit | Sends the driver for PrimeCabs review |
+| POST | /partner/documents | multipart: `driverId` or `vehicleId`, `documentTypeId`, `expiryDate?`, then `file` |
+| GET, POST, PUT | /partner/vehicles, /partner/vehicles/:id | Cars, each driven by one fleet driver (`driverId`). Reviewed like any car |
+| POST | /partner/vehicles/:id/assign | `{driverId}`. Papers and rental listing move with the car. 409 `VEHICLE_IN_USE` while it has upcoming trips |
+| GET, PUT | /partner/fares | Seat fares per route (to or from the partner's town) and car type, with PrimeCabs' range. PUT `{items: [{routeId, vehicleTypeId, seatFare\|null}]}` |
+| GET, POST | /partner/rides?scope | Publish `{driverId, vehicleId, routeId, departureAt, totalSeats, notes?}` at the fleet fare. Inside PrimeCabs' range it goes live at once |
+| POST | /partner/rides/:id/cancel | `{reason}`. Every customer gets 100% back |
+| GET, POST, PUT | /partner/rental-listings | As the driver's, for fleet cars |
+| GET | /partner/bookings, /partner/requests | Seats on fleet rides and car trips fleet drivers took, plus what the partner booked for customers (`madeByYou`; customer phone shown only then), with `earning` on the partner's own trips |
+| GET | /partner/earnings | `earned`, `last7Days`, `last30Days`, `upcoming`, `paidOut`, `balance`, trips and payouts |
+| POST | /partner/book/seats/quote, /partner/book/seats | Book seats for a walk-in customer: the booking body plus `customer: {phone, name}`. The customer account is found or created by phone |
+| GET, POST | /partner/book/seats/:id, …/pay, …/verify-payment, …/fake-checkout, …/cancel-preview, …/cancel | As the customer's |
+| POST | /partner/book/requests/quote, /partner/book/requests | A car for a walk-in customer: `{customer, request}` (request as `POST /requests`) |
+| GET, POST | /partner/book/requests/:id, …/pay, …/verify-payment, …/fake-checkout, …/cancel-preview, …/cancel | As the customer's |
 
 ## Admin (admin token; role checked on every call)
 | Area | Endpoints | Who |
@@ -93,6 +124,7 @@ A request has a fixed price; the customer pays an advance (`requests.advancePerc
 | Money | `GET /admin/payments`, `GET /admin/refunds`, `POST /admin/refunds/:id/retry` | accountant |
 | Config | `/admin/cities`, `/admin/pickup-points`, `/admin/routes` (creates the reverse route too), `PUT /admin/route-fares`, `/admin/vehicle-types`, `/admin/document-types` | write: super admin |
 | Settings | `GET /admin/settings`, `PUT /admin/settings/:key {value}` | write: super admin |
+| Spoke partners | `GET /admin/partners?status`, `GET /admin/partners/:id` (fleet, money, trips), `POST …/approve\|reject\|suspend\|reinstate`, `PUT …/commission {percent}` (0–50), `POST …/payouts {amount, reference, paidAt}` (not more than the balance) | read: location, support, accountant · act: location · payouts: accountant |
 | Staff | `/admin/admin-users`, `GET /admin/audit-logs` | super admin |
 
 Location admins only see drivers whose home city is in their cities, and rides and bookings on routes that start or end there. Super admins can do everything.

@@ -93,6 +93,8 @@ class _DriverRequestScreenState extends ConsumerState<DriverRequestScreen> {
   @override
   Widget build(BuildContext context) {
     final req = ref.watch(driverRequestProvider(widget.requestId));
+    // A fleet driver's owner is paid for the trip: the driver sees what to collect, not the split.
+    final fleet = ref.watch(meProvider).value?.isFleet ?? false;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Trip request'),
@@ -114,7 +116,7 @@ class _DriverRequestScreenState extends ConsumerState<DriverRequestScreen> {
           final open = r.status == TripRequestStatus.open && !r.mine;
           Widget? footer;
           if (open) {
-            footer = Btn('Accept · earn ${inr(r.driverEarning)}', icon: Icons.check_circle_outline, loading: _accepting, onPressed: r.eligibleVehicles.isEmpty ? null : () => _accept(r));
+            footer = Btn(fleet ? 'Accept trip' : 'Accept · earn ${inr(r.driverEarning)}', icon: Icons.check_circle_outline, loading: _accepting, onPressed: r.eligibleVehicles.isEmpty ? null : () => _accept(r));
           } else if (r.mine && r.status == TripRequestStatus.accepted) {
             footer = Column(
               mainAxisSize: MainAxisSize.min,
@@ -209,10 +211,12 @@ class _DriverRequestScreenState extends ConsumerState<DriverRequestScreen> {
                       InfoRow('Paid online by the customer', inr(r.advancePaidOnline)),
                       InfoRow('Collect on the trip', inr(r.collectFromCustomer), strong: true),
                       // The price includes GST (PrimeCabs files it); show it so price - GST - fee = earning adds up.
-                      if (r.commission != null && r.driverEarning != null && r.total - r.commission! - r.driverEarning! > 0) InfoRow('GST', inr(r.total - r.commission! - r.driverEarning!)),
-                      if (r.commission != null) InfoRow('PrimeCabs fee', inr(r.commission)),
-                      Divider(height: 16, color: context.pc.border),
-                      InfoRow('You earn', inr(r.driverEarning), strong: true, valueColor: Brand.tealDark),
+                      if (!fleet) ...[
+                        if (r.commission != null && r.driverEarning != null && r.total - r.commission! - r.driverEarning! > 0) InfoRow('GST', inr(r.total - r.commission! - r.driverEarning!)),
+                        if (r.commission != null) InfoRow('PrimeCabs fee', inr(r.commission)),
+                        Divider(height: 16, color: context.pc.border),
+                        InfoRow('You earn', inr(r.driverEarning), strong: true, valueColor: Brand.tealDark),
+                      ],
                       if (r.extraKmRate != null) ...[
                         const SizedBox(height: 4),
                         Txt.caption('Includes ${r.billableKm} km. Extra km beyond that: collect ${inr(r.extraKmRate)}/km from the customer (check the odometer at start and end).'),

@@ -11,6 +11,7 @@ import { DriversPage } from "./pages/DriversPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MoneyPage } from "./pages/MoneyPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PartnersPage } from "./pages/PartnersPage";
 import { PlacesPage } from "./pages/PlacesPage";
 import { RentalCarsPage } from "./pages/RentalCarsPage";
 import { RequestsPage } from "./pages/RequestsPage";
@@ -54,6 +55,7 @@ export function App() {
         <Route element={<Protected />}>
           <Route index element={<OverviewPage />} />
           <Route path="drivers" element={<Guard permission="drivers.read"><DriversPage /></Guard>} />
+          <Route path="partners" element={<Guard permission="partners.read"><PartnersPage /></Guard>} />
           <Route path="rides" element={<Guard permission="rides.read"><RidesPage /></Guard>} />
           <Route path="bookings" element={<Guard permission="bookings.read"><BookingsPage /></Guard>} />
           <Route path="requests" element={<Guard permission="bookings.read"><RequestsPage /></Guard>} />

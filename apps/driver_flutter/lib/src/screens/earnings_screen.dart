@@ -13,6 +13,8 @@ class EarningsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.pc;
     final summary = ref.watch(earningsProvider);
+    // A fleet driver's owner pays them, so they see their finished trips without amounts.
+    final fleet = ref.watch(meProvider).value?.fleet;
     final past = ref.watch(ridesProvider('past'));
     final pastRequests = ref.watch(myRequestsProvider('past'));
     // Completed seat rides and completed car requests, newest first.
@@ -36,7 +38,7 @@ class EarningsScreen extends ConsumerWidget {
         );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Earnings')),
+      appBar: AppBar(title: Text(fleet != null ? 'Finished trips' : 'Earnings')),
       body: PcScreen(
         onRefresh: () async {
           ref.invalidate(ridesProvider('past'));
@@ -44,11 +46,13 @@ class EarningsScreen extends ConsumerWidget {
           await ref.refresh(earningsProvider.future).then<void>((_) {}, onError: (_) {}); // errors show on the screen itself
         },
         children: [
-          if (summary.hasError)
+          if (fleet != null)
+            PcBanner(tone: Tone.info, body: '${fleet.partnerName} pays you for your trips; PrimeCabs pays them.')
+          else if (summary.hasError)
             ErrorView(message: errorMessage(summary.error!), onRetry: () => ref.invalidate(earningsProvider))
           else
             Row(children: [tile('Last 7 days', summary.value?.last7Days), const SizedBox(width: 8), tile('Last 30 days', summary.value?.last30Days)]),
-          if (summary.value != null)
+          if (summary.value != null && fleet == null)
             PcCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 InfoRow('From confirmed bookings, not yet driven', inr(summary.value!.upcoming), strong: true),
@@ -61,7 +65,7 @@ class EarningsScreen extends ConsumerWidget {
           if (past.isLoading || pastRequests.isLoading)
             const Skeleton(height: 64)
           else if (paid.isEmpty)
-            const EmptyView(icon: Icons.account_balance_wallet_outlined, title: 'No earnings yet', body: 'When you finish a trip, what you earned appears here.')
+            const EmptyView(icon: Icons.account_balance_wallet_outlined, title: 'No trips finished yet', body: 'When you finish a trip, it appears here.')
           else
             PcCard(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -79,7 +83,7 @@ class EarningsScreen extends ConsumerWidget {
                             Txt.small('${dayLabel(paid[i].at)} · ${paid[i].detail}'),
                           ]),
                         ),
-                        Txt.strong(inr(paid[i].earnings), color: c.success),
+                        if (fleet == null) Txt.strong(inr(paid[i].earnings), color: c.success) else Icon(Icons.chevron_right, color: c.textMuted),
                       ]),
                     ),
                   ),

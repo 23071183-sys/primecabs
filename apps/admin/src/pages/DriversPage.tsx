@@ -103,7 +103,10 @@ export function DriversPage() {
                       <div className="flex items-center gap-3">
                         <div className="flex size-8 items-center justify-center rounded-full bg-info-bg text-xs font-semibold text-brand-ink">{initials(d.name)}</div>
                         <div>
-                          <div className="font-medium text-ink">{d.name ?? "No name yet"}</div>
+                          <div className="flex items-center gap-2 font-medium text-ink">
+                            {d.name ?? "No name yet"}
+                            {d.fleet && <Badge tone="blue">Fleet: {d.fleet}</Badge>}
+                          </div>
                           <div className="text-xs text-ink-2 tabular">{fmtPhone(d.phone)}</div>
                         </div>
                       </div>
@@ -225,7 +228,7 @@ function DriverDrawer({ id, onClose }: { id: string | null; onClose: () => void 
                 ["Home city", d.homeCity?.name ?? "—"],
                 ["Email", d.email ?? "—"],
                 ["Age and gender", [d.age, d.gender && d.gender.toLowerCase()].filter(Boolean).join(", ") || "—"],
-                ["Payout", d.bank.accountNoLast4 ? `${d.bank.accountName ?? ""} · A/c ••${d.bank.accountNoLast4} · ${d.bank.ifsc}` : d.bank.upiId ? `UPI ${d.bank.upiId}` : "—"],
+                ["Payout", d.fleet ? `Paid by ${d.fleet.partnerName} (spoke partner)` : d.bank.accountNoLast4 ? `${d.bank.accountName ?? ""} · A/c ••${d.bank.accountNoLast4} · ${d.bank.ifsc}` : d.bank.upiId ? `UPI ${d.bank.upiId}` : "—"],
                 ["Submitted", fmtDateTime(d.submittedAt)],
               ]}
             />

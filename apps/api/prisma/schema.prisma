@@ -14,6 +14,7 @@ datasource db {
 enum UserRole {
   CUSTOMER
   DRIVER
+  PARTNER
 }
 
 enum UserStatus {
@@ -36,6 +37,13 @@ enum AdminRole {
 
 enum DriverStatus {
   DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum PartnerStatus {
   PENDING
   APPROVED
   REJECTED
@@ -98,6 +106,7 @@ enum BookingStatus {
 enum ActorType {
   CUSTOMER
   DRIVER
+  PARTNER
   ADMIN
   SYSTEM
 }
@@ -167,6 +176,7 @@ model User {
   updatedAt DateTime   @updatedAt
 
   driver       Driver?
+  partner      Partner?
   bookings     Booking[]
   tripRequests TripRequest[]
 
@@ -230,6 +240,10 @@ model Driver {
   approvedById       String?
   approvedAt         DateTime?
   submittedAt        DateTime?
+  // Spoke partner (fleet owner) this driver drives for; null = independent driver
+  partnerId          String?
+  partner            Partner?     @relation(fields: [partnerId], references: [id])
+  canPublishRides    Boolean      @default(false) // fleet drivers only: the owner lets them publish rides
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
 
@@ -239,6 +253,7 @@ model Driver {
   acceptedRequests TripRequest[]
   rentalListings   RentalListing[]
 
+  @@index([partnerId])
   @@map("drivers")
 }
 
@@ -253,6 +268,7 @@ model VehicleType {
   vehicles     Vehicle[]
   routeFares   RouteFare[]
   tripRequests TripRequest[]
+  partnerFares PartnerFare[]
 
   @@map("vehicle_types")
 }
@@ -271,6 +287,8 @@ model Vehicle {
   plateType       PlateType
   status          ReviewStatus @default(PENDING)
   rejectionReason String?
+  partnerId       String? // fleet car: owned by this spoke partner; driverId is the driver it is assigned to
+  partner         Partner?     @relation(fields: [partnerId], references: [id])
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
@@ -346,6 +364,7 @@ model City {
   requestsFrom   TripRequest[]    @relation("RequestFrom")
   requestsTo     TripRequest[]    @relation("RequestTo")
   rentalListings RentalListing[]
+  partners       Partner[]
 
   @@unique([name, state])
   @@map("cities")
@@ -380,6 +399,7 @@ model Route {
   updatedAt       DateTime @updatedAt
 
   fares        RouteFare[]
+  partnerFares PartnerFare[]
   rides        Ride[]
   tripRequests TripRequest[]
 
@@ -488,6 +508,9 @@ model Booking {
   commissionRateBp Int
   commissionAmount Int
   driverEarning    Int
+
+  bookedByPartnerId String? // made by a spoke partner for a walk-in customer
+  bookedByPartner   Partner? @relation("PartnerBookings", fields: [bookedByPartnerId], references: [id])
 
   confirmedAt  DateTime?
   cancelledAt  DateTime?
@@ -660,6 +683,9 @@ model TripRequest {
   commissionAmount Int?
   driverEarning    Int?
 
+  bookedByPartnerId String? // made by a spoke partner for a walk-in customer
+  bookedByPartner   Partner? @relation("PartnerRequests", fields: [bookedByPartnerId], references: [id])
+
   startCode    String // 4 digits; the customer shows it to the driver
   endCode      String
   codeAttempts Int        @default(0)
@@ -780,4 +806,75 @@ model StoredFile {
   createdAt DateTime @default(now())
 
   @@map("stored_files")
+}
+
+/// Spoke partner: a fleet owner in a spoke town who owns cars, employs drivers (paid outside PrimeCabs)
+/// and runs them from the partner website. PrimeCabs keeps commissionBp of each fleet trip; the rest is the partner's.
+model Partner {
+  id                 String        @id @default(uuid())
+  userId             String        @unique // the owner's phone, verified at sign-up
+  user               User          @relation(fields: [userId], references: [id])
+  email              String        @unique
+  passwordHash       String
+  failedLogins       Int           @default(0)
+  lockedUntil        DateTime?
+  businessName       String
+  contactName        String
+  spokeCityId        String
+  spokeCity          City          @relation(fields: [spokeCityId], references: [id])
+  address            String
+  gstin              String?
+  status             PartnerStatus @default(PENDING)
+  rejectionReason    String?
+  approvedById       String?
+  approvedAt         DateTime?
+  commissionBp       Int           @default(1000) // PrimeCabs' share in basis points (1000 = 10%), set by an admin
+  bankAccountName    String?
+  bankAccountNoEnc   String? // AES-256-GCM, see src/services/crypto.ts
+  bankAccountNoLast4 String?
+  bankIfsc           String?
+  upiId              String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  drivers  Driver[]
+  vehicles Vehicle[]
+  fares    PartnerFare[]
+  payouts  PartnerPayout[]
+  bookings Booking[]       @relation("PartnerBookings")
+  requests TripRequest[]   @relation("PartnerRequests")
+
+  @@index([status])
+  @@map("partners")
+}
+
+/// The fleet's own seat fare on a route for a car type; fleet rides are published at it.
+model PartnerFare {
+  id            String      @id @default(uuid())
+  partnerId     String
+  partner       Partner     @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  routeId       String
+  route         Route       @relation(fields: [routeId], references: [id])
+  vehicleTypeId String
+  vehicleType   VehicleType @relation(fields: [vehicleTypeId], references: [id])
+  seatFare      Int // paise
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([partnerId, routeId, vehicleTypeId])
+  @@map("partner_fares")
+}
+
+/// Money PrimeCabs has paid a partner, recorded by an accountant.
+model PartnerPayout {
+  id          String   @id @default(uuid())
+  partnerId   String
+  partner     Partner  @relation(fields: [partnerId], references: [id])
+  amount      Int // paise
+  reference   String
+  paidAt      DateTime
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([partnerId, paidAt])
+  @@map("partner_payouts")
 }

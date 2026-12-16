@@ -3,6 +3,7 @@ import {
   CarFront,
   Building2,
   ClipboardCheck,
+  Handshake,
   History,
   IdCard,
   Inbox,
@@ -39,6 +40,7 @@ const NAV: { heading?: string; items: NavItem[] }[] = [
     heading: "Operations",
     items: [
       { to: "/drivers", label: "Drivers", icon: <IdCard className="size-4" />, permission: "drivers.read", badge: (o) => o.driversPending },
+      { to: "/partners", label: "Spoke partners", short: "Partners", icon: <Handshake className="size-4" />, permission: "partners.read" },
       { to: "/rides", label: "Ride approvals", short: "Rides", icon: <ClipboardCheck className="size-4" />, permission: "rides.read", badge: (o) => o.ridesPending },
       { to: "/bookings", label: "Bookings", icon: <Ticket className="size-4" />, permission: "bookings.read" },
       { to: "/requests", label: "Car requests", short: "Requests", icon: <Inbox className="size-4" />, permission: "bookings.read" },

@@ -1,4 +1,4 @@
-// Phone OTP sign-in (customers and drivers) and email/password sign-in (admins).
+// Phone OTP sign-in (customers, drivers, and spoke partners at sign-up) and email/password sign-in (admins, partners).
 import bcrypt from "bcryptjs";
 import { sms } from "../adapters/sms.js";
 import { config } from "../config.js";
@@ -8,23 +8,29 @@ import { badRequest, conflict, forbidden, tooMany, unauthorized } from "../error
 import { audit } from "./audit.js";
 import { getSettings } from "./settings.js";
 
-export type AppKind = "customer" | "driver";
-const roleFor = (app: AppKind) => (app === "customer" ? "CUSTOMER" : "DRIVER");
+export type AppKind = "customer" | "driver" | "partner";
+const roleFor = (app: AppKind) => ({ customer: "CUSTOMER", driver: "DRIVER", partner: "PARTNER" }) as const satisfies Record<AppKind, string>;
+const ROLE_APP = { CUSTOMER: "customer app", DRIVER: "driver app", PARTNER: "partner website" } as const;
+
+/** Message when a phone is already used by another app. */
+const otherAppMessage = (role: keyof typeof ROLE_APP) => `This number is registered in the PrimeCabs ${ROLE_APP[role]}. Use a different number.`;
 
 const maskPhone = (p: string) => `${p.slice(0, 3)} ${p.slice(3, 5)}•••••${p.slice(-3)}`;
 
-export async function requestOtp(phone: string, app: AppKind, ip?: string) {
+/**
+ * `fleet` (driver app only): true = the "Spoke partner driver" sign-in, which only works for a number a fleet owner
+ * has added; false = the normal driver sign-in, which fleet drivers can't use. Undefined skips the check.
+ */
+export async function requestOtp(phone: string, app: AppKind, ip?: string, fleet?: boolean) {
   const s = (await getSettings()).loginOtp;
   const now = new Date();
 
-  const user = await prisma.user.findUnique({ where: { phone } });
-  if (user && user.role !== roleFor(app)) {
-    throw conflict(
-      "PHONE_USED_BY_OTHER_APP",
-      app === "customer"
-        ? "This number is registered as a driver. Use a different number to book rides."
-        : "This number is registered as a customer. Use a different number to drive.",
-    );
+  const user = await prisma.user.findUnique({ where: { phone }, include: { driver: { select: { partnerId: true } } } });
+  if (user && user.role !== roleFor(app)[app]) throw conflict("PHONE_USED_BY_OTHER_APP", otherAppMessage(user.role));
+  if (app === "driver" && fleet !== undefined) {
+    const inFleet = !!user?.driver?.partnerId;
+    if (fleet && !inFleet) throw forbidden("Your number isn't in a fleet yet. Ask your fleet owner to add it on the PrimeCabs partner website.", "NOT_IN_FLEET");
+    if (!fleet && inFleet) throw conflict("USE_FLEET_SIGN_IN", "You drive for a fleet owner. Use \"Spoke partner driver\" to sign in.");
   }
   if (user?.status === "BLOCKED") throw forbidden("This account is blocked. Contact support.");
 
@@ -74,9 +80,9 @@ export async function verifyOtp(phone: string, code: string, app: AppKind) {
   const consumed = await prisma.loginOtp.updateMany({ where: { id: record.id, consumedAt: null }, data: { consumedAt: now } });
   if (consumed.count === 0) throw badRequest("OTP_USED", "This code was already used. Ask for a new one.");
 
-  const role = roleFor(app);
+  const role = roleFor(app)[app];
   const existing = await prisma.user.findUnique({ where: { phone } });
-  if (existing && existing.role !== role) throw conflict("PHONE_USED_BY_OTHER_APP", "This number is registered in the other app");
+  if (existing && existing.role !== role) throw conflict("PHONE_USED_BY_OTHER_APP", otherAppMessage(existing.role));
   if (existing?.status === "BLOCKED") throw forbidden("This account is blocked. Contact support.");
 
   const user = existing ?? (await prisma.user.create({ data: { phone, role } }));

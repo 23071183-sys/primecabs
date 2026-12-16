@@ -40,7 +40,7 @@ export async function lockRide(tx: Tx, rideId: string): Promise<void> {
 export async function releaseHeldBooking(
   bookingId: string,
   outcome: "EXPIRED" | "CANCELLED",
-  cancelledBy?: "CUSTOMER" | "DRIVER" | "ADMIN" | "SYSTEM",
+  cancelledBy?: "CUSTOMER" | "DRIVER" | "PARTNER" | "ADMIN" | "SYSTEM",
   reason?: string,
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {

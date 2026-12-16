@@ -34,7 +34,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _email.text = me.email ?? '';
     _gender = me.gender;
     _cityId = me.homeCityId;
+    _fleet = me.isFleet;
   }
+
+  bool _fleet = false;
 
   Map<String, String?> get _errors {
     final age = int.tryParse(_age.text);
@@ -42,7 +45,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       'name': _name.text.trim().length < 2 ? 'Enter your full name as on your licence' : null,
       'age': age == null || age < 18 || age > 75 ? 'Enter your age (18 to 75)' : null,
       'gender': _gender == null ? 'Choose one' : null,
-      'homeCityId': _cityId == null ? 'Choose the city you drive from' : null,
+      // A fleet driver works from their owner's town.
+      'homeCityId': _cityId == null && !_fleet ? 'Choose the city you drive from' : null,
       'email': _email.text.isNotEmpty && !RegExp(r'^\S+@\S+\.\S+$').hasMatch(_email.text) ? 'Enter a valid email or leave it empty' : null,
     };
   }
@@ -58,7 +62,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         'name': _name.text.trim(),
         'age': int.parse(_age.text),
         'gender': _gender,
-        'homeCityId': _cityId,
+        if (!_fleet) 'homeCityId': _cityId,
         if (_email.text.isNotEmpty) 'email': _email.text.trim(),
       });
       ref.invalidate(meProvider);
@@ -99,7 +103,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onChanged: (v) => setState(() => _gender = v),
             options: const [ChoiceOption('MALE', 'Male'), ChoiceOption('FEMALE', 'Female'), ChoiceOption('OTHER', 'Other')],
           ),
-          cities.when(
+          if (!_fleet) cities.when(
             data: (list) => PcChoice<String>(
               label: 'Home city',
               value: _cityId,
