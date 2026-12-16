@@ -36,6 +36,7 @@ In Render: **primecabs-api → Environment** → set `DATABASE_URL` to that stri
    - **DATABASE_URL**: Neon's direct connection string (see "Database connection" above).
    - **ADMIN_EMAIL**: the first super admin's email.
    - **ADMIN_PASSWORD**: a strong password (12+ characters). Keep it in a password manager.
+   - **DEMO_PASSWORD**: the password for the demo sign-ins you share with testers (demo admins and the demo partner). Use a different one from ADMIN_PASSWORD. Changing it and redeploying changes it on every demo account.
    - Leave the Razorpay and MSG91 fields **empty** for now.
 4. Click **Apply**. The first build and start take about 5 to 10 minutes. When `primecabs-api` shows **Live**, open `https://primecabs-api.onrender.com/health`. It should show `{"ok":true}`.
 5. Open the admin portal at `https://primecabs-admin.onrender.com` and sign in with ADMIN_EMAIL / ADMIN_PASSWORD.
@@ -63,7 +64,7 @@ Then `npm run driver:start` and scan the QR code with Expo Go. Testers' phones n
 
 ## Demo data on the hosted server
 
-`SEED_DEMO=true` creates the same demo drivers, ride, customer and staff accounts as locally (see the README). The demo staff accounts and the demo spoke partner (`partner@primecabs.local` on https://primecabs-partner.onrender.com) use ADMIN_PASSWORD. Set `SEED_DEMO=false` in Render before any real use.
+`SEED_DEMO=true` creates the same demo drivers, ride, customer and staff accounts as locally (see the README). The demo staff accounts (including a demo super admin, `demo-admin@primecabs.local`) and the demo spoke partner (`partner@primecabs.local` on https://primecabs-partner.onrender.com) use DEMO_PASSWORD (ADMIN_PASSWORD if it is not set). Set `SEED_DEMO=false` in Render before any real use.
 
 ## Going live later
 

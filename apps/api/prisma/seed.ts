@@ -122,21 +122,29 @@ const PLACEHOLDER_PNG = Buffer.from(
 );
 
 async function demo(c: Awaited<ReturnType<typeof places>>) {
-  const password = process.env.ADMIN_PASSWORD!;
-  const hash = await bcrypt.hash(password, 10);
+  // Demo sign-ins share DEMO_PASSWORD, so testers never get the real super admin's ADMIN_PASSWORD.
+  // When it is set, every start applies it (and unlocks the demo accounts), so changing it in the host
+  // rotates the demo password. Without it, demo accounts fall back to ADMIN_PASSWORD (local development).
+  const demoPassword = process.env.DEMO_PASSWORD;
+  const hash = await bcrypt.hash(demoPassword ?? process.env.ADMIN_PASSWORD!, 10);
+  const reset = demoPassword ? { passwordHash: hash, failedLogins: 0, lockedUntil: null } : {};
   const staff = [
+    { email: "demo-admin@primecabs.local", name: "Dev Demo Admin", role: "SUPER_ADMIN" as const },
     { email: "location@primecabs.local", name: "Priya Location", role: "LOCATION_ADMIN" as const },
     { email: "support@primecabs.local", name: "Sunita Support", role: "SUPPORT" as const },
     { email: "accounts@primecabs.local", name: "Arun Accounts", role: "ACCOUNTANT" as const },
   ];
   for (const s of staff) {
-    const a = await prisma.adminUser.upsert({ where: { email: s.email }, create: { ...s, passwordHash: hash }, update: {} });
+    const a = await prisma.adminUser.upsert({ where: { email: s.email }, create: { ...s, passwordHash: hash }, update: reset });
     if (s.role === "LOCATION_ADMIN") {
-      await prisma.adminCityScope.upsert({
-        where: { adminUserId_cityId: { adminUserId: a.id, cityId: c.nagpur.id } },
-        create: { adminUserId: a.id, cityId: c.nagpur.id },
-        update: {},
-      });
+      // The demo location admin covers every demo town, so testers can approve Seoni's spoke partner too.
+      for (const city of [c.nagpur, c.seoni, c.chhindwara]) {
+        await prisma.adminCityScope.upsert({
+          where: { adminUserId_cityId: { adminUserId: a.id, cityId: city.id } },
+          create: { adminUserId: a.id, cityId: city.id },
+          update: {},
+        });
+      }
     }
   }
 
@@ -386,7 +394,8 @@ async function spokePartner(
       commissionBp: 1500,
       upiId: "seonitravels@upi",
     },
-    update: {},
+    // Like the demo staff: DEMO_PASSWORD, when set, is applied on every start.
+    update: process.env.DEMO_PASSWORD ? { passwordHash, failedLogins: 0, lockedUntil: null } : {},
   });
   const ertiga = await prisma.vehicleType.findUniqueOrThrow({ where: { code: "ERTIGA_7S" } });
   const sedan = await prisma.vehicleType.findUniqueOrThrow({ where: { code: "SEDAN" } });

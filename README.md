@@ -103,11 +103,11 @@ Or in Chrome with `flutter run -d chrome`.
 ## Development accounts
 
 - **Super admin:** `admin@primecabs.local`, password in `apps/api/.env` (`ADMIN_PASSWORD`).
-- **Demo admins** (same password): `location@primecabs.local` (Nagpur), `support@primecabs.local`, `accounts@primecabs.local`.
+- **Demo admins** (password `DEMO_PASSWORD` in `apps/api/.env`, or `ADMIN_PASSWORD` when that is empty): `demo-admin@primecabs.local` (super admin), `location@primecabs.local` (Nagpur, Seoni and Chhindwara), `support@primecabs.local`, `accounts@primecabs.local`.
 - **Demo driver, approved:** phone 90000 00001 (Ramesh, Ertiga MH31AB1234, yellow plate). He has an open ride Nagpur → Seoni tomorrow at 7:30 AM (₹550/seat) and a return ride waiting for fare approval.
 - **Demo driver, pending approval:** 90000 00002 (Sunil, Dzire, white plate).
 - **Demo customer:** 90000 00003 (Anita, profile complete).
-- **Demo spoke partner:** Seoni Travels, approved, PrimeCabs keeps 15%. Partner site sign-in `partner@primecabs.local` (same password as the admins), or phone 90000 00020. Fleet drivers (driver app → **Spoke partner driver**): 90000 00021 (Mahesh, Ertiga, may publish rides; open ride Seoni → Nagpur tomorrow 8:00 AM at ₹520) and 90000 00022 (Sanjay, Dzire, owner publishes). Fleet fares Seoni ↔ Nagpur: Ertiga ₹520, Dzire ₹480.
+- **Demo spoke partner:** Seoni Travels, approved, PrimeCabs keeps 15%. Partner site sign-in `partner@primecabs.local` (same password as the demo admins), or phone 90000 00020. Fleet drivers (driver app → **Spoke partner driver**): 90000 00021 (Mahesh, Ertiga, may publish rides; open ride Seoni → Nagpur tomorrow 8:00 AM at ₹520) and 90000 00022 (Sanjay, Dzire, owner publishes). Fleet fares Seoni ↔ Nagpur: Ertiga ₹520, Dzire ₹480.
 
 Phone sign-in uses a fake SMS sender in development. The code is printed in the API log and returned as `devCode` in the `/auth/otp/request` response. Payments use a fake gateway that behaves like Razorpay test mode. No real SMS is sent and no money moves.
 

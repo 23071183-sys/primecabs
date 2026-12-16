@@ -58,6 +58,10 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Password for the demo sign-ins (demo admins and the demo partner), kept apart from
+      # ADMIN_PASSWORD so testers never get the real super admin's. Change it to rotate.
+      - key: DEMO_PASSWORD
+        sync: false
       # true = also create the demo drivers, ride, customer and staff accounts
       - key: SEED_DEMO
         value: "true"
