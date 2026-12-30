@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,11 +18,20 @@ class SignInScreen extends ConsumerStatefulWidget {
 
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _phone = TextEditingController();
-  bool _touched = false, _busy = false;
+  bool _touched = false, _busy = false, _slow = false;
   String? _apiError;
+  Timer? _slowTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Wake the hosted API while the user types their number.
+    ref.read(apiProvider).wakeUp();
+  }
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
     _phone.dispose();
     super.dispose();
   }
@@ -30,7 +41,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     if (!isIndianMobile(_phone.text)) return;
     setState(() {
       _busy = true;
+      _slow = false;
       _apiError = null;
+    });
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted && _busy) setState(() => _slow = true);
     });
     try {
       final r = await ref.read(apiProvider).post('/auth/otp/request', {'phone': _phone.text, 'app': 'customer'}) as Json;
@@ -39,7 +55,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     } on ApiError catch (e) {
       setState(() => _apiError = e.message);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _slowTimer?.cancel();
+      if (mounted) setState(() => _busy = _slow = false);
     }
   }
 
@@ -85,6 +102,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             if (_apiError != null) ...[const SizedBox(height: 8), Text(_apiError!, style: TextStyle(color: c.danger, fontSize: 13))],
             const SizedBox(height: 16),
             Btn('Send code', icon: Icons.sms_outlined, loading: _busy, onPressed: _send),
+            if (_slow) ...[
+              const SizedBox(height: 8),
+              const Txt.caption('Starting the server. The first sign-in can take up to a minute.', align: TextAlign.center),
+            ],
             const SizedBox(height: 12),
             const Txt.caption("We'll send a 6-digit code by SMS. Standard SMS charges may apply.", align: TextAlign.center),
           ]),

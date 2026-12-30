@@ -39,15 +39,27 @@ class UploadFile {
 
 class ApiClient {
   ApiClient({required String baseUrl, this.token, this.onUnauthorized, http.Client? client})
-      : base = '${baseUrl.replaceAll(RegExp(r'/$'), '')}/api/v1',
+      : root = baseUrl.replaceAll(RegExp(r'/$'), ''),
+        base = '${baseUrl.replaceAll(RegExp(r'/$'), '')}/api/v1',
         _http = client ?? http.Client();
 
+  /// The API's address without /api/v1, where /health lives.
+  final String root;
   final String base;
   final http.Client _http;
   String? token;
   void Function()? onUnauthorized;
 
-  static const _timeout = Duration(seconds: 20);
+  // The hosted API runs on Render's free plan, which puts it to sleep after 15 minutes idle.
+  // The first request after that waits about a minute while it starts, so a shorter timeout
+  // made sign-in spin and then fail with a network error.
+  static const _timeout = Duration(seconds: 90);
+
+  /// Starts a sleeping server without waiting for it. Call it when the app opens, so the
+  /// server is awake by the time the user taps a button. Errors are ignored.
+  void wakeUp() {
+    _http.get(Uri.parse('$root/health')).timeout(_timeout).then((_) {}, onError: (_) {});
+  }
 
   Map<String, String> _headers({bool json = false}) => {
         if (json) 'content-type': 'application/json',
